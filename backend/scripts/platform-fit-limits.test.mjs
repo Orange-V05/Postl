@@ -2,8 +2,8 @@
 // Runs under vitest (`npm run test:unit` at the repo root) and as a plain script:
 //   node backend/scripts/platform-fit-limits.test.mjs
 import assert from 'node:assert/strict';
-import { charLimitFor, PLATFORMS } from '../src/services/generation/contentDefinitions.js';
-import { scorePlatformFit } from '../src/services/generation/strategy.service.js';
+import { charLimitFor, PLATFORMS, OBJECTIVES } from '../src/services/generation/contentDefinitions.js';
+import { scorePlatformFit, OBJECTIVE_SIGNALS } from '../src/services/generation/strategy.service.js';
 import { buildGenerationPrompt } from '../src/services/generation/promptBuilder.js';
 
 const plain = [];
@@ -58,6 +58,31 @@ test('the prompt asks for the same limit', () => {
   assert.ok(buildGenerationPrompt(request('tiktok', 'script'), strategy).includes('Platform max characters: 1000'));
   assert.ok(buildGenerationPrompt(request('tiktok', 'caption'), strategy).includes('Platform max characters: 4000'));
   assert.ok(buildGenerationPrompt(request('linkedin', 'single'), strategy).includes('Platform max characters: 3000'));
+});
+
+const objectiveFactor = (analysis) => analysis.factors.find((f) => f.key === 'objective-fit');
+
+test('the objective factor names the goal in plain words and says what it looked for', () => {
+  const found = objectiveFactor(scorePlatformFit('What would you roast first?', request('linkedin', 'single')));
+  assert.equal(found.score, 20);
+  assert.equal(found.explanation, 'Looked for signs of your goal (engagement: a question, or an invitation to comment, reply, share or save) and found some.');
+  const none = objectiveFactor(scorePlatformFit('Fresh roast ships Wednesday.', request('linkedin', 'single')));
+  assert.equal(none.score, 10);
+  assert.match(none.explanation, /^Looked for signs of your goal \(engagement: .+\) and found none\.$/);
+  for (const factor of [found, none]) assert.doesNotMatch(factor.explanation, /could align more clearly/);
+  const leads = objectiveFactor(scorePlatformFit('Book a demo.', request('linkedin', 'single', { objective: 'lead-generation' })));
+  assert.match(leads.explanation, /\(lead generation: /);
+});
+
+test('every objective has a plain-language description, and scoring is unchanged', () => {
+  assert.deepEqual(Object.keys(OBJECTIVE_SIGNALS).sort(), [...OBJECTIVES].sort());
+  for (const id of OBJECTIVES) {
+    assert.ok(OBJECTIVE_SIGNALS[id].description.length > 10, id);
+    assert.ok(OBJECTIVE_SIGNALS[id].name, id);
+  }
+  // An unknown goal still gets full objective points, as before; only the words changed.
+  const unknown = objectiveFactor(scorePlatformFit('Anything.', request('linkedin', 'single', { objective: 'lead_gen' })));
+  assert.equal(unknown.score, 20);
 });
 
 if (!process.env.VITEST) {

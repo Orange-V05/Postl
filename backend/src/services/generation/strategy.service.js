@@ -19,7 +19,7 @@ export function scorePlatformFit(content, request) {
   factors.push({ key: 'readability', score: readabilityScore, max: 15, explanation: readabilityScore === 15 ? 'Formatting supports quick scanning.' : 'Consider shorter paragraphs or line breaks.' });
 
   const objectiveScore = objectiveSignal(text, request.objective) ? 20 : 10;
-  factors.push({ key: 'objective-fit', score: objectiveScore, max: 20, explanation: objectiveScore === 20 ? `The content includes signals aligned with ${request.objective}.` : `The content could align more clearly with ${request.objective}.` });
+  factors.push({ key: 'objective-fit', score: objectiveScore, max: 20, explanation: objectiveExplanation(request.objective, objectiveScore === 20) });
 
   const ctaScore = request.callToAction || /\b(comment|reply|save|share|click|download|join|book|try|learn)\b/i.test(text) ? 10 : 3;
   factors.push({ key: 'cta', score: ctaScore, max: 10, explanation: ctaScore === 10 ? 'A next step is present.' : 'No clear next step detected.' });
@@ -32,20 +32,29 @@ export function scorePlatformFit(content, request) {
   return { score, label, maxScore: 100, factors, charLimit, disclaimer: 'This is a heuristic Platform Fit Score, not a prediction of reach or engagement.' };
 }
 
+// Each goal: its name in plain words, the signal pattern, and what that pattern looks for in plain words.
+export const OBJECTIVE_SIGNALS = {
+  awareness: { name: 'awareness', pattern: /introduc|discover|new|why/i, description: 'introducing or discovering something new, or why it matters' },
+  engagement: { name: 'engagement', pattern: /\?|comment|reply|share|save/i, description: 'a question, or an invitation to comment, reply, share or save' },
+  education: { name: 'education', pattern: /how|lesson|guide|steps|framework/i, description: 'how-to wording, steps, a lesson, a guide or a framework' },
+  authority: { name: 'authority', pattern: /proof|data|research|learned|experience/i, description: 'proof, data, research or lessons from experience' },
+  traffic: { name: 'traffic', pattern: /read|link|visit|learn more/i, description: 'a pointer to read more, visit or follow a link' },
+  'lead-generation': { name: 'lead generation', pattern: /download|book|demo|guide|subscribe/i, description: 'an offer to download, book a demo, get a guide or subscribe' },
+  conversion: { name: 'conversion', pattern: /start|buy|try|join|offer|limited/i, description: 'an invitation to start, buy, try or join, or an offer' },
+  announcement: { name: 'announcement', pattern: /launch|announce|new|release/i, description: 'news of a launch, a release or something new' },
+  community: { name: 'community', pattern: /we|together|community|join/i, description: '"we", "together", community or an invitation to join' },
+  recruitment: { name: 'recruitment', pattern: /hiring|role|apply|team/i, description: 'hiring, a role, the team or how to apply' },
+};
+
 function objectiveSignal(text, objective) {
-  const patterns = {
-    awareness: /introduc|discover|new|why/i,
-    engagement: /\?|comment|reply|share|save/i,
-    education: /how|lesson|guide|steps|framework/i,
-    authority: /proof|data|research|learned|experience/i,
-    traffic: /read|link|visit|learn more/i,
-    'lead-generation': /download|book|demo|guide|subscribe/i,
-    conversion: /start|buy|try|join|offer|limited/i,
-    announcement: /launch|announce|new|release/i,
-    community: /we|together|community|join/i,
-    recruitment: /hiring|role|apply|team/i,
-  };
-  return (patterns[objective] || /.*/).test(text);
+  return (OBJECTIVE_SIGNALS[objective]?.pattern || /.*/).test(text);
+}
+
+function objectiveExplanation(objective, found) {
+  const signal = OBJECTIVE_SIGNALS[objective];
+  // Unknown goals keep full points, as before; say so instead of pretending a check ran.
+  if (!signal) return 'The goal given is not one this check knows, so it was skipped and given full points.';
+  return `Looked for signs of your goal (${signal.name}: ${signal.description}) and found ${found ? 'some' : 'none'}.`;
 }
 
 function toneSignal(text, tone) {
