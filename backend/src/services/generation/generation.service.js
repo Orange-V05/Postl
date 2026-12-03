@@ -20,14 +20,27 @@ export async function generateContent({ request, user, requestId }) {
   if (!selected) throw new ApiError('ai_provider_unavailable', 'No configured AI provider is available for this deployment.', 503, true);
   const providerNames = prioritizeProviderChain(selected.provider.name);
   const selectedModel = selected.model;
-  const variantsToCreate = VARIANT_STRATEGIES.slice(0, request.variants);
+  const variantsToCreate = selectStrategies(request);
   // Variants are independent; the free provider queues them itself, so ask for all at once
   // and keep whichever succeed instead of failing the whole request on one bad variant.
   const settled = await Promise.allSettled(variantsToCreate.map((strategy) => generateVariant({ request, user, requestId, strategy, providerNames, selectedModel })));
   const variants = settled.filter((item) => item.status === 'fulfilled').map((item) => item.value);
   if (!variants.length) throw settled[0].reason;
+  // Report the variants that did not come back, so the client can say so instead of dropping them silently.
+  const failedVariants = settled
+    .map((item, index) => ({ item, strategy: variantsToCreate[index] }))
+    .filter(({ item }) => item.status === 'rejected')
+    .map(({ item, strategy }) => ({ strategyId: strategy.id, label: strategy.label, code: item.reason?.code || 'ai_unavailable' }));
 
-  return { requestId, variants, briefAnalysis, benchmarkTiming: benchmarkTiming(request, user?.timezone || 'UTC') };
+  return { requestId, variants, failedVariants, briefAnalysis, benchmarkTiming: benchmarkTiming(request, user?.timezone || 'UTC') };
+}
+
+// An explicit strategy list (e.g. "the two my draft did not use") replaces the default first-N slice.
+function selectStrategies(request) {
+  if (Array.isArray(request.strategies) && request.strategies.length) {
+    return request.strategies.map((id) => VARIANT_STRATEGIES.find((strategy) => strategy.id === id)).filter(Boolean);
+  }
+  return VARIANT_STRATEGIES.slice(0, request.variants);
 }
 
 function prioritizeProviderChain(preferredName) {
@@ -62,6 +75,7 @@ async function generateVariant({ request, user, requestId, strategy, providerNam
         const variant = {
           id: crypto.randomUUID(),
           label: strategy.label,
+          strategyId: strategy.id,
           content: structured.content,
           hook: structured.hook,
           CTA: structured.cta,
@@ -69,7 +83,7 @@ async function generateVariant({ request, user, requestId, strategy, providerNam
           rationale: structured.rationale || `Generated with the ${strategy.label} strategy.`,
           strategy: { framework: structured.framework, audienceIntent: structured.audienceIntent, contentGoal: structured.contentGoal },
           analysis,
-          provider: { name: providerResult.provider, model: providerResult.model, latencyMs: providerResult.latencyMs, finishReason: providerResult.finishReason, usage: providerResult.usage },
+          provider: { name: providerResult.provider, model: providerResult.model, latencyMs: providerResult.latencyMs, finishReason: providerResult.finishReason, usage: providerResult.usage, local: provider.metadata?.local === true },
           cached: false,
         };
         cacheSet(key, variant);

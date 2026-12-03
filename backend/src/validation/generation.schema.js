@@ -1,5 +1,5 @@
 import Joi from 'joi';
-import { OBJECTIVES, PLATFORMS, TONES, TOPICS } from '../services/generation/contentDefinitions.js';
+import { OBJECTIVES, PLATFORMS, TONES, TOPICS, VARIANT_STRATEGIES } from '../services/generation/contentDefinitions.js';
 
 const formats = [...new Set(Object.values(PLATFORMS).flatMap((p) => p.formats).concat(['single', 'thread', 'caption', 'script', 'blog', 'email', 'ad', 'pitch']))];
 
@@ -17,6 +17,8 @@ export const generationSchema = Joi.object({
   locale: Joi.string().trim().max(32).default('en-US'),
   creativity: Joi.number().min(0).max(1).default(0.7),
   variants: Joi.number().integer().min(1).max(3).default(1),
+  // Optional explicit strategy ids; when present they replace the first-N default.
+  strategies: Joi.array().items(Joi.string().valid(...VARIANT_STRATEGIES.map((s) => s.id))).min(1).max(3).unique(),
   modelId: Joi.string().trim().max(128).default('free-cloud'),
   callToAction: Joi.string().trim().max(300).allow('').default(''),
   // Older clients sent brand and campaign text here. It is accepted and dropped:
