@@ -57,5 +57,9 @@ One entry per cycle, newest last. See `COMPANY.md` for goals and how cycles run.
 
 **Next**
 - Cycle 3 (M0): spec 003, History and Repurpose show Platform Fit labelled and explained (they still show an unexplained score, sorted "By engagement score"); decide the real TikTok and ad character limits.
-- Cycle 4 (M0): the result survives switching Studio tabs; switching variants doesn't replay the typing animation; Regenerate skips the cache. Then M0 is ready to push.
+- Cycle 4 (M0): the result survives switching Studio tabs; switching variants doesn't replay the typing animation; Regenerate skips the cache.
+- Cycle 5 (M0, operations): at startup the backend does one real Firestore read and logs whether the key works (no key material in the log); `/api/ready` reports that result instead of "Admin initialized".
+- Cycle 6 (M0, operations): fix the backend `npm audit` findings. As of 2026-12-03: 2 critical (`proxy-addr`, `websocket-driver`), 4 high (`@fastify/busboy`, `@grpc/grpc-js`, `body-parser`, `joi`) and 11 moderate, all with non-major fixes available. Gate plus a full qa-user must-not-break run.
+- Then M0 is ready to push.
+- Keys: the human revoked the old keys on 2026-12-03. A retest minutes later showed `8843ce1a` still minting tokens and reading Firestore; recheck before the M0 push.
 - Then M1: the Voice Check page, behind `voiceCheck`.

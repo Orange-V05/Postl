@@ -46,7 +46,7 @@ Guardrails for every milestone: nothing that works today breaks; every score say
 
 | Milestone | What ships | Flag |
 |---|---|---|
-| **M0: Truthful screens** | Remove the result view's claims that predict engagement; fix the character counter; stop the topic defaulting to "tech". Add the feature-flag helpers. | none |
+| **M0: Truthful screens** | Remove the result view's claims that predict engagement; fix the character counter; stop the topic defaulting to "tech"; make the result view follow the variant on screen; History and Repurpose label their scores. Operations: a startup check that does one real Firestore read and logs whether the key works; fix the backend `npm audit` findings (2 critical, 4 high) without breaking anything. | none |
 | **M1: Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
 | **M2: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
 | **M3: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
@@ -91,3 +91,4 @@ Big new features ship off by default and are turned on only after qa-user and re
 | 2026-12-03 | Remove the "Engagement" ring and "Momentum %" from the result view (M0). | They imply a prediction of engagement that POSTL cannot make; CLAUDE.md forbids it. |
 | 2026-12-03 | Automated QA never signs up or signs in; it uses the human's open session. | Creating accounts and entering passwords on a real identity provider is the human's call. A local Auth emulator is the planned way to test sign-up. |
 | 2026-12-03 | Push only at milestones, with one human-approved summary. | A push to `main` is a production deploy. |
+| 2026-12-03 | M0 also includes a startup Firestore check and the backend `npm audit` fixes, before the M0 push. | `/api/ready` only proved Firebase Admin started, not that Google accepts the key; the backend had 2 critical and 4 high advisories. |
