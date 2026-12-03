@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaFire, FaChartLine, FaDownload } from 'react-icons/fa';
+import type { VoiceMatch } from '../../api/client';
+import VoiceMatchPanel from './VoiceMatchPanel';
 
 interface PostResultViewProps {
   result: string;
@@ -27,6 +29,8 @@ interface PostResultViewProps {
   loading?: boolean;
   elapsedMs?: number;
   meta?: { model?: string; engine?: string; variants?: number };
+  /** One entry per variant; null or missing when the draft was generated without a brand. */
+  voiceMatches?: (VoiceMatch | null)[];
 }
 
 const platformLabels: Record<string, string> = {
@@ -264,13 +268,14 @@ const renderFormattedContent = (text: string, category: string, fontSize: number
 const PostResultView: React.FC<PostResultViewProps> = ({
   result, allVariants, category, platform, fontSize,
   copied, handleCopy, feedbackStatus, handleFeedback,
-  strategyBrief, onRegenerate, loading, elapsedMs, meta
+  strategyBrief, onRegenerate, loading, elapsedMs, meta, voiceMatches
 }) => {
   const [activeVariant, setActiveVariant] = useState(0);
   const variants = allVariants && allVariants.length > 0 ? allVariants : (result ? [result] : []);
   const currentText = variants[activeVariant] || result || '';
   const { displayed, isTyping } = useTypewriter(currentText);
   const contentStats = analyzeContent(currentText);
+  const voiceMatch = voiceMatches?.[activeVariant] ?? null;
 
   // Reset active variant on new results
   useEffect(() => {
@@ -428,6 +433,8 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 <span className="absolute -bottom-8 -right-2 text-accent/10 text-6xl font-serif rotate-180 select-none">"</span>
               </blockquote>
             </div>
+
+            {voiceMatch && !isTyping && <VoiceMatchPanel match={voiceMatch} />}
 
             {/* Strategy Brief + Engagement Score */}
             {strategyBrief && !isTyping && (

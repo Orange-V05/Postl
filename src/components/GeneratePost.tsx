@@ -5,7 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, GenerationVariant } from '../api/client';
+import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, GenerationVariant, VoiceMatch } from '../api/client';
 
 // Sub-components
 import ModelSelector from './studio/ModelSelector';
@@ -118,6 +118,7 @@ const GeneratePost: React.FC = () => {
   const [contentType, setContentType] = useState<ContentType>('single');
   const [result, setResult] = useState('');
   const [allVariants, setAllVariants] = useState<string[]>([]);
+  const [voiceMatches, setVoiceMatches] = useState<(VoiceMatch | null)[]>([]);
   const [strategyBrief, setStrategyBrief] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -153,6 +154,7 @@ const GeneratePost: React.FC = () => {
     setLoading(true);
     setResult('');
     setAllVariants([]);
+    setVoiceMatches([]);
     setStrategyBrief(null);
     setFeedbackStatus(null);
     setMeta(null);
@@ -181,6 +183,7 @@ const GeneratePost: React.FC = () => {
       setImagePrompt(imgP);
       setResult(primaryResult);
       setAllVariants(variants.map((variant: GenerationVariant) => variant.content));
+      setVoiceMatches(variants.map((variant: GenerationVariant) => variant.voiceMatch ?? null));
 
       setStrategyBrief({
         framework: primaryVariant?.strategy?.framework,
@@ -252,6 +255,7 @@ const GeneratePost: React.FC = () => {
       const variants = data.variants || [];
       if (variants.length > 0) {
         setAllVariants(variants.map((variant: GenerationVariant) => variant.content));
+        setVoiceMatches(variants.map((variant: GenerationVariant) => variant.voiceMatch ?? null));
         setResult(variants[0].content);
         setStrategyBrief({
           framework: variants[0].strategy?.framework,
@@ -464,6 +468,7 @@ const GeneratePost: React.FC = () => {
         <PostResultView
           result={result}
           allVariants={allVariants}
+          voiceMatches={voiceMatches}
           imagePrompt={imagePrompt}
           category={contentType}
           platform={platform}

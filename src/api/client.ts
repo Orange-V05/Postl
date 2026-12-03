@@ -99,6 +99,21 @@ export interface GenerationVariant {
   strategy?: { framework?: string; audienceIntent?: string; contentGoal?: string };
   analysis?: { score: number; label: string; maxScore: number; factors: Array<{ key: string; score: number; max: number; explanation: string }>; disclaimer?: string };
   provider?: { name: string; model: string; latencyMs: number; finishReason?: string; usage?: unknown };
+  /** Present only when the draft was generated with a brand that has writing samples. */
+  voiceMatch?: VoiceMatch;
+}
+
+export interface VoiceMatch {
+  score: number;
+  label: 'sounds-like-you' | 'close' | 'off-voice';
+  notes: string[];
+  revisionHints: string[];
+  avoidHits: string[];
+  signatureHits: string[];
+  confidence: 'low' | 'medium' | 'high';
+  profileVersion: string;
+  /** What the score measures, written by the server. */
+  measures: string;
 }
 
 export interface GenerationResponse {
