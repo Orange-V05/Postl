@@ -1,6 +1,6 @@
 import { ApiError } from '../middleware/errorHandler.js';
 import { generateContent } from '../services/generation/generation.service.js';
-import { assertUserQuota } from '../services/quota/quota.service.js';
+import { assertUserQuota, releaseUserQuota } from '../services/quota/quota.service.js';
 
 export async function repurposeContent(req, res, next) {
   const { sourceText, sourceType = 'notes', outputs = ['linkedin-single'], objective = 'education', audience = '', tone = 'professional', modelId = 'free-cloud' } = req.body || {};
@@ -11,8 +11,16 @@ export async function repurposeContent(req, res, next) {
     return next(new ApiError('validation_error', 'outputs must contain 1 to 5 requested assets.', 400, false));
   }
 
+  const uid = req.user?.uid;
+  let reservation;
   try {
-    await assertUserQuota({ uid: req.user?.uid, kind: 'repurpose', requestId: req.requestId });
+    // quota_exceeded is thrown as a 429 ApiError and reaches the error handler unchanged.
+    reservation = await assertUserQuota({ uid, kind: 'repurpose', requestId: req.requestId });
+  } catch (err) {
+    return next(err);
+  }
+
+  try {
     // Outputs look like "linkedin-single" or "instagram-carousel"; split on the first hyphen only.
     // Keep the assets that succeed; one slow or rate-limited output should not sink the rest.
     const settled = await Promise.allSettled(outputs.map(async (output) => {
@@ -33,17 +41,8 @@ export async function repurposeContent(req, res, next) {
       .filter(Boolean);
     res.json({ data: { requestId: req.requestId, assets, failed }, error: null });
   } catch (err) {
-    // Gracefully handle quota exceeded by returning an empty-but-successful envelope.
-    if (err instanceof ApiError && err.code === 'quota_exceeded') {
-      return res.json({
-        data: {
-          requestId: req.requestId,
-          assets: [],
-          message: 'Daily repurpose quota reached. Try again tomorrow.'
-        },
-        error: null,
-      });
-    }
+    // Nothing was delivered, so give the reserved quota back.
+    await releaseUserQuota({ uid, kind: 'repurpose', reservation, requestId: req.requestId });
     next(err);
   }
 }

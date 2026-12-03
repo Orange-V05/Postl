@@ -10,6 +10,11 @@ function dayKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
+function secondsUntilNextUtcDay(date = new Date()) {
+  const next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
+  return Math.max(1, Math.ceil((next - date.getTime()) / 1000));
+}
+
 function quotaForKind(kind) {
   if (kind === 'repurpose') return env.USER_DAILY_REPURPOSE_LIMIT;
   return env.USER_DAILY_GENERATION_LIMIT;
@@ -69,6 +74,8 @@ export async function reserveUserQuota({ firestore, FieldValue, uid, kind = 'gen
           used,
           remaining: 0,
           day,
+          // Quotas reset at UTC midnight; the error handler turns this into a Retry-After header.
+          retryAfterSeconds: secondsUntilNextUtcDay(date),
           requestId,
           firebaseOperation: 'quota.reserve',
           collection: 'usageQuotas',
@@ -102,7 +109,7 @@ export async function reserveUserQuota({ firestore, FieldValue, uid, kind = 'gen
 export async function assertUserQuota({ uid, kind = 'generation', requestId }) {
   const limit = quotaForKind(kind);
   if (!uid) throw new ApiError('authentication_required', 'Authentication is required for AI requests.', 401, false);
-  if (limit === 0) return { limit, remaining: Number.POSITIVE_INFINITY, used: 0, day: dayKey() };
+  if (limit === 0) return { limit, remaining: Number.POSITIVE_INFINITY, used: 0, day: dayKey(), unlimited: true };
 
   const firestore = getFirebaseFirestore();
   if (!firestore) throw new ApiError('quota_unavailable', 'Usage quota service is unavailable because Firebase Admin is not configured.', 503, true);
@@ -113,6 +120,47 @@ export async function assertUserQuota({ uid, kind = 'generation', requestId }) {
     uid,
     kind,
     limit,
+    requestId,
+  });
+}
+
+// Gives back one unit reserved by reserveUserQuota. Call it when the work the
+// reservation paid for failed. It targets the day the reservation was made, never
+// drops the counter below zero, and never throws: a failed refund is logged and
+// the caller's original error is what the user sees.
+export async function refundUserQuota({ firestore, FieldValue, uid, kind = 'generation', day, requestId }) {
+  const docId = `${uid}_${kind}_${day}`;
+  const docIdHash = safeHashId(docId);
+  const ref = firestore.collection('usageQuotas').doc(docId);
+
+  try {
+    return await firestore.runTransaction(async (transaction) => {
+      const snap = await transaction.get(ref);
+      if (!snap.exists) return { refunded: false, used: 0 };
+      const used = readUsedCounter(snap.data());
+      if (used <= 0) return { refunded: false, used: 0 };
+      transaction.set(ref, { used: used - 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      logger.info('Quota refunded', { requestId, operation: 'quota.refund', collection: 'usageQuotas', docIdHash });
+      return { refunded: true, used: used - 1 };
+    });
+  } catch (err) {
+    logger.warn('Firebase operation failed', { requestId, operation: 'quota.refund', collection: 'usageQuotas', docIdHash, ...safeFirebaseErrorMeta(err) });
+    return { refunded: false, error: true };
+  }
+}
+
+// Refunds a reservation returned by assertUserQuota. Unlimited plans (limit 0)
+// reserve nothing, so there is nothing to give back.
+export async function releaseUserQuota({ uid, kind = 'generation', reservation, requestId }) {
+  if (!uid || !reservation || reservation.unlimited) return { refunded: false };
+  const firestore = getFirebaseFirestore();
+  if (!firestore) return { refunded: false };
+  return refundUserQuota({
+    firestore,
+    FieldValue: getFirebaseAdmin().firestore.FieldValue,
+    uid,
+    kind,
+    day: reservation.day,
     requestId,
   });
 }

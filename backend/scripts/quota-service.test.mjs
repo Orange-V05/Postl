@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { reserveUserQuota } from '../src/services/quota/quota.service.js';
+import { refundUserQuota, releaseUserQuota, reserveUserQuota } from '../src/services/quota/quota.service.js';
 
 const FieldValue = { serverTimestamp: () => 'SERVER_TIME' };
 
@@ -77,7 +77,13 @@ test('quota reservation rejects malformed usage counters before arithmetic', asy
 
 test('quota reservation enforces quota without granting unlimited usage', async () => {
   const firestore = fakeFirestore({ [docId]: { used: 3, limit: 3 } });
-  await assert.rejects(() => reserveUserQuota({ ...base, firestore, FieldValue }), { code: 'quota_exceeded', status: 429 });
+  await assert.rejects(() => reserveUserQuota({ ...base, firestore, FieldValue }), (error) => {
+    assert.equal(error.code, 'quota_exceeded');
+    assert.equal(error.status, 429);
+    // base.date is UTC midnight, so the reset is a full day away.
+    assert.equal(error.details.retryAfterSeconds, 86400);
+    return true;
+  });
   assert.equal(firestore.writes.length, 0);
 });
 
@@ -115,4 +121,35 @@ test('concurrent first-generation reservations do not reset existing counters in
     reserveUserQuota({ ...base, firestore, FieldValue }),
   ]);
   assert.equal(firestore.state.get(docId).used, 2);
+});
+
+test('quota refund gives back one reserved unit on the reservation day', async () => {
+  const firestore = fakeFirestore();
+  const reservation = await reserveUserQuota({ ...base, firestore, FieldValue });
+  const result = await refundUserQuota({ firestore, FieldValue, uid: base.uid, kind: base.kind, day: reservation.day, requestId: base.requestId });
+  assert.deepEqual(result, { refunded: true, used: 0 });
+  assert.equal(firestore.state.get(docId).used, 0);
+  assert.equal(firestore.state.get(docId).limit, 3);
+});
+
+test('quota refund never drops the counter below zero or creates a document', async () => {
+  const empty = fakeFirestore({ [docId]: { used: 0, limit: 3 } });
+  assert.equal((await refundUserQuota({ firestore: empty, FieldValue, uid: base.uid, kind: base.kind, day: '2026-07-30' })).refunded, false);
+  assert.equal(empty.state.get(docId).used, 0);
+
+  const missing = fakeFirestore();
+  assert.equal((await refundUserQuota({ firestore: missing, FieldValue, uid: base.uid, kind: base.kind, day: '2026-07-30' })).refunded, false);
+  assert.equal(missing.state.size, 0);
+});
+
+test('quota refund swallows Firestore errors so the original failure still reaches the client', async () => {
+  const firestore = fakeFirestore({ [docId]: { used: 2 } }, { setError: new Error('write unavailable') });
+  const result = await refundUserQuota({ firestore, FieldValue, uid: base.uid, kind: base.kind, day: '2026-07-30' });
+  assert.deepEqual(result, { refunded: false, error: true });
+});
+
+test('releasing an unlimited or missing reservation does nothing', async () => {
+  assert.deepEqual(await releaseUserQuota({ uid: base.uid, reservation: { unlimited: true, day: '2026-07-30' } }), { refunded: false });
+  assert.deepEqual(await releaseUserQuota({ uid: base.uid, reservation: undefined }), { refunded: false });
+  assert.deepEqual(await releaseUserQuota({ uid: undefined, reservation: { day: '2026-07-30' } }), { refunded: false });
 });
