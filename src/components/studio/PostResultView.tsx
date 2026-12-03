@@ -1,8 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaFire, FaChartLine, FaDownload } from 'react-icons/fa';
+import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaDownload } from 'react-icons/fa';
 import type { VoiceMatch } from '../../api/client';
 import VoiceMatchPanel from './VoiceMatchPanel';
+
+export interface PlatformFit {
+  score: number;
+  label: string;
+}
 
 interface PostResultViewProps {
   result: string;
@@ -21,9 +26,8 @@ interface PostResultViewProps {
     bestTime?: string;
     tip?: string;
     framework?: string;
-    engagementScore?: number | null;
-    charCount?: number;
-    maxChars?: number;
+    /** The backend's Platform Fit Score for this draft. */
+    platformFit?: PlatformFit | null;
   } | null;
   onRegenerate?: () => void;
   loading?: boolean;
@@ -42,9 +46,7 @@ const analyzeContent = (text: string) => {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const sentences = text.split(/[.!?]+/).filter(Boolean);
   const hashtags = text.match(/#[\w-]+/g) || [];
-  const questions = text.match(/\?/g)?.length || 0;
   const readMinutes = Math.max(1, Math.ceil(words.length / 220));
-  const momentum = Math.min(100, Math.round(45 + hashtags.length * 5 + questions * 10 + Math.min(words.length, 160) / 4));
 
   return {
     words: words.length,
@@ -52,7 +54,6 @@ const analyzeContent = (text: string) => {
     sentences: sentences.length,
     hashtags: hashtags.length,
     readMinutes,
-    momentum,
   };
 };
 
@@ -98,15 +99,20 @@ const useTypewriter = (text: string, speed: number = 12) => {
   return { displayed, isTyping };
 };
 
-/* ─── Engagement Score Ring ───────────────────────────────────────────────── */
-const EngagementScore: React.FC<{ score: number }> = ({ score }) => {
+/* ─── Platform Fit Score Ring ─────────────────────────────────────────────── */
+// Always shown: says what the score checks (strategy.service.js scorePlatformFit), in plain words.
+const PLATFORM_FIT_EXPLANATION = 'Checks length, opening line, readability, call to action, tone and fit with your goal. Not a prediction of reach or engagement.';
+
+// Same thresholds as the backend's labels (strategy.service.js).
+const PlatformFitScore: React.FC<{ fit: PlatformFit }> = ({ fit }) => {
+  const { score } = fit;
   const circumference = 2 * Math.PI * 45;
   const offset = circumference - (score / 100) * circumference;
-  const color = score >= 75 ? 'var(--success)' : score >= 50 ? 'var(--accent-warm)' : 'var(--danger)';
-  const label = score >= 75 ? 'Excellent' : score >= 50 ? 'Good' : 'Needs Work';
+  const color = score >= 80 ? 'var(--success)' : score >= 60 ? 'var(--accent-warm)' : 'var(--danger)';
+  const label = score >= 80 ? 'Strong fit' : score >= 60 ? 'Usable' : 'Needs work';
 
   return (
-    <div className="flex items-center gap-4">
+    <div role="region" aria-label="Platform Fit" className="flex items-center gap-4">
       <div className="relative w-16 h-16 flex-shrink-0">
         <svg className="score-ring w-full h-full" viewBox="0 0 100 100">
           <circle className="score-track" cx="50" cy="50" r="45" />
@@ -125,8 +131,9 @@ const EngagementScore: React.FC<{ score: number }> = ({ score }) => {
         </div>
       </div>
       <div>
-        <p className="text-xs text-[var(--muted-color)] mb-0.5">Engagement</p>
+        <p className="text-xs text-[var(--muted-color)] mb-0.5">Platform Fit</p>
         <p className="text-xs font-medium" style={{ color }}>{label}</p>
+        <p className="mt-1 text-xs text-[var(--muted-color)] leading-relaxed">{PLATFORM_FIT_EXPLANATION}</p>
       </div>
     </div>
   );
@@ -353,8 +360,8 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4"
               >
                 {[
-                  ['Momentum', `${contentStats.momentum}%`],
                   ['Words', contentStats.words.toString()],
+                  ['Sentences', contentStats.sentences.toString()],
                   ['Hashtags', contentStats.hashtags.toString()],
                   ['Read', `${contentStats.readMinutes} min`],
                 ].map(([label, value], si) => (
@@ -436,7 +443,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
 
             {voiceMatch && !isTyping && <VoiceMatchPanel match={voiceMatch} />}
 
-            {/* Strategy Brief + Engagement Score */}
+            {/* Strategy Brief + Platform Fit Score */}
             {strategyBrief && !isTyping && (
               <motion.div
                 initial={{ opacity: 0, y: 15 }}
@@ -444,21 +451,12 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 transition={{ delay: 0.3 }}
                 className="mb-6"
               >
-                {/* Engagement Score + Char Count Row */}
-                <div className="flex items-center justify-between mb-4 p-4 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
-                  {strategyBrief.engagementScore && (
-                    <EngagementScore score={strategyBrief.engagementScore} />
-                  )}
-                  {strategyBrief.charCount !== undefined && strategyBrief.maxChars && (
-                    <div className="text-right">
-                      <p className="text-xs text-[var(--muted-color)] mb-1">Characters</p>
-                      <p className={`font-mono font-medium text-sm ${strategyBrief.charCount > strategyBrief.maxChars ? 'text-danger' : 'text-accent'}`}>
-                        {strategyBrief.charCount}
-                        <span className="text-[var(--muted-color)]"> / {strategyBrief.maxChars}</span>
-                      </p>
-                    </div>
-                  )}
-                </div>
+                {/* Platform Fit Score (the character count lives in the platform-limit bar above) */}
+                {strategyBrief.platformFit && (
+                  <div className="mb-4 p-4 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
+                    <PlatformFitScore fit={strategyBrief.platformFit} />
+                  </div>
+                )}
 
                 {/* Strategy Cards */}
                 <div className="grid grid-cols-2 gap-3">

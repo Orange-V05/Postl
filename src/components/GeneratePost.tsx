@@ -14,7 +14,7 @@ import FormatSelector, { ContentType } from './studio/FormatSelector';
 import ToneSelector, { Tone } from './studio/ToneSelector';
 import TopicSelector, { Topic } from './studio/TopicSelector';
 import PromptInputArea from './studio/PromptInputArea';
-import PostResultView from './studio/PostResultView';
+import PostResultView, { PlatformFit } from './studio/PostResultView';
 import ContextSelector, { BrandOption, CampaignOption, buildGenerationContext } from './studio/ContextSelector';
 
 /* ─── Smart Prompt Suggestions ────────────────────────────────────────────── */
@@ -87,6 +87,11 @@ const fallbackPrefs = {
   fontSize: 28,
   darkMode: true,
 };
+
+// The backend's Platform Fit Score for a variant, for the result view.
+const toPlatformFit = (variant?: GenerationVariant): PlatformFit | null => (
+  variant?.analysis ? { score: variant.analysis.score, label: variant.analysis.label } : null
+);
 
 const GeneratePost: React.FC = () => {
   const auth = useContext(AuthContext);
@@ -190,9 +195,7 @@ const GeneratePost: React.FC = () => {
         tip: primaryVariant?.rationale,
         hashtags: primaryVariant?.hashtags ? Object.entries(primaryVariant.hashtags).flatMap(([, tags]) => (tags || []).map((tag) => `#${tag}`)).join(' ') : null,
         bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})`,
-        engagementScore: primaryVariant?.analysis?.score ?? null,
-        charCount: primaryResult.length,
-        maxChars: primaryVariant?.analysis?.factors?.find((factor) => factor.key === 'length')?.max,
+        platformFit: toPlatformFit(primaryVariant),
       });
 
       setMeta(primaryVariant?.provider ? {
@@ -262,8 +265,7 @@ const GeneratePost: React.FC = () => {
           tip: variants[0].rationale,
           hashtags: variants[0].hashtags ? Object.entries(variants[0].hashtags).flatMap(([, tags]) => (tags || []).map((tag) => `#${tag}`)).join(' ') : null,
           bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})`,
-          engagementScore: variants[0].analysis?.score ?? null,
-          charCount: variants[0].content.length,
+          platformFit: toPlatformFit(variants[0]),
         });
         setMeta(variants[0].provider ? {
           model: variants[0].provider.model,
