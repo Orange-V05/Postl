@@ -1,10 +1,11 @@
 import React, { useContext, useState, useEffect, useCallback } from 'react';
 import {
-  addDoc, collection, serverTimestamp, getDocs,
-  query, where, orderBy, updateDoc, deleteDoc, doc
+  addDoc, collection, serverTimestamp,
+  updateDoc, deleteDoc, doc
 } from 'firebase/firestore';
 import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
+import { loadOwnedDocs } from '../lib/ownedDocs';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaFingerprint, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -67,13 +68,7 @@ export default function BrandVoiceForm() {
   const fetchProfiles = useCallback(async () => {
     if (!auth?.user || !db) { setLoading(false); return; }
     try {
-      const q = query(
-        collection(db, 'brands'),
-        where('userId', '==', auth.user.uid),
-        orderBy('createdAt', 'desc')
-      );
-      const snap = await getDocs(q);
-      const result = snap.docs.map(d => ({ id: d.id, ...d.data() } as BrandProfile));
+      const result = await loadOwnedDocs<BrandProfile>(db, 'brands', auth.user.uid);
       setProfiles(result);
     } catch (err) {
       console.error('Failed to load brand profiles:', err);
