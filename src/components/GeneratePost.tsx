@@ -106,6 +106,23 @@ const toResultVariant = (variant: GenerationVariant): ResultVariant => ({
   local: variant.provider?.local === true,
 });
 
+// The server's variant strategies, in its order.
+const STRATEGY_IDS = ['authority', 'story', 'conversion'];
+
+const failureReason = (code: string) => (
+  code === 'ai_busy' ? 'the free AI tier was busy'
+    : code === 'ai_timeout' ? 'the AI took too long'
+      : "the AI didn't answer"
+);
+
+// "2 of 3 drafts. One didn't finish: …" when fewer drafts came back than were asked for.
+const describeMissingVariants = (received: number, asked: number, failed: Array<{ code: string }>) => {
+  const missing = asked - received;
+  if (missing <= 0) return null;
+  const reasons = [...new Set((failed.length ? failed : [{ code: '' }]).map((f) => failureReason(f.code)))].join(' and ');
+  return `${received} of ${asked} drafts. ${missing === 1 ? 'One' : missing === 2 ? 'Two' : missing} didn't finish: ${reasons}. For a new set, press Generate again in a minute.`;
+};
+
 const GeneratePost: React.FC = () => {
   const auth = useContext(AuthContext);
   const store = useStore();
@@ -145,6 +162,8 @@ const GeneratePost: React.FC = () => {
   const [imagePrompt, setImagePrompt] = useState('');
   const [seed, setSeed] = useState(Math.floor(Math.random() * 1000));
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [variantNotice, setVariantNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [meta, setMeta] = useState<any>(null);
   const [genTimer, setGenTimer] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -177,7 +196,11 @@ const GeneratePost: React.FC = () => {
     setFeedbackStatus(null);
     setMeta(null);
     setElapsedMs(0);
+    setVariantNotice(null);
+    setErrorNotice(null);
     setSeed(Math.floor(Math.random() * 1000000));
+    // Wall-clock wait as the user experiences it, including any queueing on the server.
+    const startedAt = performance.now();
 
     try {
       const token = await auth.getToken();
@@ -192,6 +215,7 @@ const GeneratePost: React.FC = () => {
         modelId: prefs.selectedModel,
         ...generationContext,
       }, 60000);
+      setElapsedMs(performance.now() - startedAt);
 
       const received = data.variants || [];
       const primaryVariant = received[0];
@@ -207,10 +231,7 @@ const GeneratePost: React.FC = () => {
       setMeta(primaryVariant?.provider ? {
         model: primaryVariant.provider.model,
         engine: primaryVariant.provider.name,
-        variants: received.length,
-        elapsedMs: primaryVariant.provider.latencyMs,
       } : null);
-      setElapsedMs(primaryVariant?.provider?.latencyMs || 0);
 
       // Save to recent prompts and count it for Analytics
       addRecentPrompt(prompt);
@@ -242,13 +263,22 @@ const GeneratePost: React.FC = () => {
     }
   };
 
+  // Keeps the draft on screen as variant 1 and asks only for the two strategies it did not use.
   const handleGenerateMore = async () => {
-    if (!prompt.trim() || !auth?.user) return;
+    if (!prompt.trim() || !auth?.user || variants.length !== 1) return;
+    const yourDraft: ResultVariant = { ...variants[0], label: 'Your draft' };
+    const usedStrategy = yourDraft.strategyId || 'authority';
+    const strategies = STRATEGY_IDS.filter((id) => id !== usedStrategy);
+    const asked = 1 + strategies.length;
 
     setLoading(true);
+    setVariantNotice(null);
+    setErrorNotice(null);
+    const startedAt = performance.now();
 
     try {
       const token = await auth.getToken();
+      // Default client timeout: the server may queue these calls on the free tier for well over 90 s.
       const data = await generatePost(token, {
         prompt,
         topic,
@@ -256,28 +286,23 @@ const GeneratePost: React.FC = () => {
         contentType,
         tone: prefs.tone,
         creativity: prefs.creativity,
-        variants: 3,
+        variants: strategies.length,
+        strategies,
         modelId: prefs.selectedModel,
         ...generationContext,
-      }, 90000);
+      });
+      setElapsedMs(performance.now() - startedAt);
 
       const received = data.variants || [];
-      if (received.length > 0) {
-        setVariants(received.map(toResultVariant));
-        setVariantSetId((id) => id + 1);
-        setResult(received[0].content);
-        setStrategyBrief({ bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})` });
-        setMeta(received[0].provider ? {
-          model: received[0].provider.model,
-          engine: received[0].provider.name,
-          variants: received.length,
-          elapsedMs: received[0].provider.latencyMs,
-        } : null);
-        setElapsedMs(received[0].provider?.latencyMs || 0);
-      }
+      const nextSet = [yourDraft, ...received.map(toResultVariant)];
+      setVariants(nextSet);
+      setVariantSetId((id) => id + 1);
+      setStrategyBrief({ bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})` });
+      setVariantNotice(describeMissingVariants(nextSet.length, asked, data.failedVariants || []));
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[Variants Error]:", error);
-      setResult(isQuotaExceeded(error) ? describeApiError(error) : `AI Engine Error: ${describeApiError(error)}`);
+      // The draft the user already has stays; the error is a notice below it.
+      setErrorNotice(isQuotaExceeded(error) ? describeApiError(error) : `Couldn't add variants: ${describeApiError(error)}`);
     } finally {
       setLoading(false);
     }
@@ -451,7 +476,7 @@ const GeneratePost: React.FC = () => {
           </button>
 
           {/* Generate More Variants */}
-          {result && !loading && (
+          {result && !loading && variants.length === 1 && (
             <motion.button
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -484,6 +509,8 @@ const GeneratePost: React.FC = () => {
           onRegenerate={handleGenerate}
           loading={loading}
           elapsedMs={elapsedMs}
+          variantNotice={variantNotice}
+          errorNotice={errorNotice}
         />
       </div>
     </div>

@@ -46,7 +46,12 @@ interface PostResultViewProps {
   } | null;
   onRegenerate?: () => void;
   loading?: boolean;
+  /** Wall-clock wait, measured in the browser from pressing the button to the result arriving. */
   elapsedMs?: number;
+  /** Shown next to the variant switcher when fewer drafts came back than were asked for. */
+  variantNotice?: string | null;
+  /** Shown below the draft when asking for more variants failed; the draft itself stays. */
+  errorNotice?: string | null;
 }
 
 const platformLabels: Record<string, string> = {
@@ -287,7 +292,7 @@ const renderFormattedContent = (text: string, category: string, fontSize: number
 const PostResultView: React.FC<PostResultViewProps> = ({
   result, variants: variantList, setId, category, platform, fontSize,
   copied, handleCopy, feedbackStatus, handleFeedback,
-  strategyBrief, onRegenerate, loading, elapsedMs
+  strategyBrief, onRegenerate, loading, elapsedMs, variantNotice, errorNotice
 }) => {
   const [activeVariant, setActiveVariant] = useState(0);
   const variants: ResultVariant[] = variantList && variantList.length > 0 ? variantList : (result ? [{ content: result }] : []);
@@ -335,11 +340,11 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {elapsedMs && (
-                  <span className="text-xs font-mono font-medium text-[var(--muted-color)] bg-[var(--input-bg)] border border-[var(--input-border)] px-2.5 py-1.5 rounded-lg">
+                {elapsedMs ? (
+                  <span data-testid="time-chip" title="Time from pressing the button to the result" className="text-xs font-mono font-medium text-[var(--muted-color)] bg-[var(--input-bg)] border border-[var(--input-border)] px-2.5 py-1.5 rounded-lg">
                     {(elapsedMs / 1000).toFixed(1)}s
                   </span>
-                )}
+                ) : null}
                 {onRegenerate && (
                   <motion.button
                     onClick={onRegenerate}
@@ -415,7 +420,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
 
             {/* Variant Tabs (if multiple) */}
             {variants.length > 1 && (
-              <div className="flex items-center justify-center gap-2 mb-6">
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
                 <button
                   onClick={() => setActiveVariant(Math.max(0, activeVariant - 1))}
                   disabled={activeVariant === 0}
@@ -450,6 +455,12 @@ const PostResultView: React.FC<PostResultViewProps> = ({
               </div>
             )}
 
+            {variantNotice && (
+              <p role="status" className="-mt-3 mb-6 text-center text-xs text-[var(--muted-color)]">
+                {variantNotice}
+              </p>
+            )}
+
             {/* Main Content */}
             <div className="flex-grow flex flex-col justify-center mb-8 overflow-y-auto max-h-[55vh] pr-2 scrollbar-thin scrollbar-thumb-[var(--glass-border)] scrollbar-track-transparent">
               <blockquote className="relative">
@@ -460,6 +471,12 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 <span className="absolute -bottom-8 -right-2 text-accent/10 text-6xl font-serif rotate-180 select-none">"</span>
               </blockquote>
             </div>
+
+            {errorNotice && (
+              <p role="alert" className="mb-6 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
+                {errorNotice}
+              </p>
+            )}
 
             {voiceMatch && !isTyping && <VoiceMatchPanel match={voiceMatch} />}
 
