@@ -31,7 +31,7 @@ export async function repurposeContent(req, res, next) {
       const platform = platformRaw === 'x' ? 'twitter' : (platformRaw || 'linkedin');
       const contentType = formatRaw || 'single';
       const prompt = `Repurpose this ${sourceType} into a ${platform} ${contentType} post:\n\n${sourceText}`;
-      const data = await generateContent({ request: { prompt, platform, contentType, topic: 'general', objective, audience, tone, language: 'English', locale: 'en-US', creativity: 0.6, variants: 1, modelId, callToAction: '', constraints: 'Preserve the source meaning. Do not invent facts.' }, user: req.user, requestId: req.requestId });
+      const data = await generateContent({ request: { prompt, platform, contentType, topic: 'general', objective, audience, tone, language: 'English', locale: 'en-US', creativity: 0.6, variants: 1, modelId, callToAction: '', serverConstraints: 'Preserve the source meaning. Do not invent facts.' }, user: req.user, requestId: req.requestId });
       return { output: raw, ...data.variants[0] };
     }));
     const assets = settled.filter((item) => item.status === 'fulfilled').map((item) => item.value);

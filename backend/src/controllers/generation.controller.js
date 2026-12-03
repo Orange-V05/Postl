@@ -2,6 +2,7 @@ import { ApiError } from '../middleware/errorHandler.js';
 import { validateGenerationRequest } from '../validation/generation.schema.js';
 import { generateContent } from '../services/generation/generation.service.js';
 import { assertUserQuota, releaseUserQuota } from '../services/quota/quota.service.js';
+import { loadGenerationContext } from '../services/context/generationContext.service.js';
 
 export async function generatePost(req, res, next) {
   const { error, value } = validateGenerationRequest(req.body);
@@ -10,6 +11,14 @@ export async function generatePost(req, res, next) {
   }
 
   const uid = req.user?.uid;
+  let context;
+  try {
+    // Load brand and campaign before reserving quota, so a bad id costs nothing.
+    context = await loadGenerationContext({ uid, brandProfileId: value.brandProfileId, campaignId: value.campaignId, requestId: req.requestId });
+  } catch (err) {
+    return next(err);
+  }
+
   let reservation;
   try {
     // quota_exceeded is thrown as a 429 ApiError and reaches the error handler unchanged.
@@ -19,7 +28,14 @@ export async function generatePost(req, res, next) {
   }
 
   try {
-    const data = await generateContent({ request: value, user: req.user, requestId: req.requestId });
+    // Fill audience and CTA from the stored campaign or brand when the brief leaves them blank.
+    const request = {
+      ...value,
+      ...context,
+      audience: value.audience || context.campaign?.audience || context.brand?.audience || '',
+      callToAction: value.callToAction || context.campaign?.CTA || context.brand?.ctaStyle || '',
+    };
+    const data = await generateContent({ request, user: req.user, requestId: req.requestId });
     return res.json({ data, error: null });
   } catch (err) {
     await releaseUserQuota({ uid, kind: 'generation', reservation, requestId: req.requestId });

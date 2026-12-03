@@ -19,7 +19,9 @@ export const generationSchema = Joi.object({
   variants: Joi.number().integer().min(1).max(3).default(1),
   modelId: Joi.string().trim().max(128).default('free-cloud'),
   callToAction: Joi.string().trim().max(300).allow('').default(''),
-  constraints: Joi.string().trim().max(1000).allow('').default(''),
+  // Older clients sent brand and campaign text here. It is accepted and dropped:
+  // that context is now loaded on the server from brandProfileId and campaignId.
+  constraints: Joi.any().strip(),
 }).unknown(false);
 
 export function validateGenerationRequest(body) {

@@ -33,7 +33,6 @@ export interface GenerationContext {
   objective: string;
   audience?: string;
   callToAction?: string;
-  constraints?: string;
 }
 
 // Campaign objectives are stored with their own names; map them onto the objectives the API accepts.
@@ -50,23 +49,11 @@ const objectiveMap: Record<string, string> = {
 
 const clip =(value: string | undefined, max: number) => (value || '').trim().slice(0, max);
 
-/** Turns the chosen brand voice and campaign into the optional fields the generation API accepts. */
+/**
+ * Turns the chosen brand voice and campaign into the optional fields the generation API accepts.
+ * Only the ids identify the brand and campaign; the server loads their voice and details itself.
+ */
 export function buildGenerationContext(brand: BrandOption | null, campaign: CampaignOption | null): GenerationContext {
-  const lines: string[] = [];
-  if (brand) {
-    lines.push(`Write in the voice of ${clip(brand.brandName, 80) || 'this brand'}.`);
-    if (brand.description) lines.push(`Brand: ${clip(brand.description, 200)}`);
-    if (brand.industry) lines.push(`Industry: ${clip(brand.industry, 60)}`);
-    if (brand.vocabularyUse) lines.push(`Use words like: ${clip(brand.vocabularyUse, 120)}`);
-    if (brand.vocabularyAvoid) lines.push(`Avoid: ${clip(brand.vocabularyAvoid, 120)}`);
-    if (brand.sampleContent) lines.push(`Match the tone of this sample: ${clip(brand.sampleContent, 220)}`);
-    if (brand.complianceNotes) lines.push(`Compliance: ${clip(brand.complianceNotes, 150)}`);
-  }
-  if (campaign) {
-    lines.push(`Part of the campaign "${clip(campaign.name, 80)}".`);
-    if (campaign.keyMessage) lines.push(`Key message: ${clip(campaign.keyMessage, 200)}`);
-    if (campaign.offer) lines.push(`Offer: ${clip(campaign.offer, 120)}`);
-  }
   const audience = clip(campaign?.audience || brand?.audience, 500);
   const callToAction = clip(campaign?.CTA || brand?.ctaStyle, 300);
   return {
@@ -75,7 +62,6 @@ export function buildGenerationContext(brand: BrandOption | null, campaign: Camp
     objective: (campaign?.objective && objectiveMap[campaign.objective]) || 'engagement',
     ...(audience ? { audience } : {}),
     ...(callToAction ? { callToAction } : {}),
-    ...(lines.length ? { constraints: lines.join('\n').slice(0, 1000) } : {}),
   };
 }
 
