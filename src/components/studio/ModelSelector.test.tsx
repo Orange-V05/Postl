@@ -17,7 +17,7 @@ describe('ModelSelector', () => {
   it('renders backend cloud models and replaces stale local selection', async () => {
     const setSelectedModel = vi.fn();
     mockedGetModels.mockResolvedValue({
-      models: [{ id: 'balanced-cloud', label: 'Balanced Cloud', capabilities: ['generation'], local: false, privacy: 'cloud' }],
+      models: [{ id: 'free-cloud', label: 'Free Cloud', capabilities: ['generation'], local: false, privacy: 'cloud' }],
       platforms: {},
       objectives: [],
       tones: [],
@@ -25,8 +25,8 @@ describe('ModelSelector', () => {
 
     render(<ModelSelector selectedModel="local-gemma" setSelectedModel={setSelectedModel} />);
 
-    expect(await screen.findByText('Balanced Cloud')).toBeInTheDocument();
-    await waitFor(() => expect(setSelectedModel).toHaveBeenCalledWith('balanced-cloud'));
+    expect(await screen.findByText('Free Cloud')).toBeInTheDocument();
+    await waitFor(() => expect(setSelectedModel).toHaveBeenCalledWith('free-cloud'));
     expect(screen.queryByText(/Local Ollama/i)).not.toBeInTheDocument();
   });
 

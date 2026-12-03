@@ -21,7 +21,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, setSelecte
         const available = data.models;
         setModels(available);
         setStatus(data.models.length > 0 ? 'ready' : 'empty');
-        setMessage(data.models.length > 0 ? '' : 'No AI models are enabled on the backend. Configure OpenRouter for production or Ollama for local development.');
+        setMessage(data.models.length > 0 ? '' : 'No AI models are enabled on the backend. Start the backend so the free cloud engine can load.');
         if (available.length > 0 && !available.some((model) => model.id === selectedModel)) setSelectedModel(available[0].id);
       })
       .catch((err) => {
