@@ -29,4 +29,33 @@ One entry per cycle, newest last. See `COMPANY.md` for goals and how cycles run.
 - Cycle 2 (fix, M0): the result view's remaining untrue or stale information: QA findings 1–3, so variants, timing, framework, tip and the engine label all match the variant on screen.
 - Then spec 002 (M0): History and Repurpose show Platform Fit, labelled and explained; and decide the real TikTok and ad character limits, where the frontend and backend disagree.
 - Then M1: the Voice Check page, behind the `voiceCheck` flag, with the feature-flag helpers.
-- Open question for the human: production's `/api/ready` only checks that Firebase Admin started, so it cannot show which key Render uses (see the cycle 1 summary).
+- Open question for the human: production's `/api/ready` only checks that Firebase Admin started, so it cannot show which key Render uses (see the cycle 1 summary). **Resolved:** the human confirmed Render uses `8060bd57`. Retested old key `8843ce1a`: it still works (the earlier UNAUTHENTICATED results were all caused by the clock skew). Revoking `8843ce1a` and `94ce3ab3` is the human's call.
+
+## Cycle 2 — 2026-12-03 — M0 fix: the result view follows the variant (spec 002)
+
+**Root cause found by product-lead:** "Generate 3 variants" started its strategy list at Authority again, so its first call sent the provider a byte-identical request to the draft already on screen (same text back) and used a queue slot. That pushed the third variant past Pollinations' 100 s queue cap, and `allSettled` dropped it silently. The time chip showed only the first call's latency. POSTL's own cache was not the cause.
+
+**Shipped** (local commits, not pushed)
+- `1b136c7` backend: optional `strategies` in the request; each variant carries `strategyId` and `provider.local`; the response lists `failedVariants`. Requests without `strategies` (Generate, repurpose) are unchanged.
+- `b1839cb` result view: one object per variant, so Framework, Pro Tip, Hashtags, Platform Fit, Voice Match and the engine chip all follow the variant on screen; the engine chip says Local only for a local provider (it said Local for every cloud model).
+- `d0799aa` "Generate 3 variants" keeps the draft as variant 1 ("Your draft") and asks only for the two other strategies; missing variants are reported ("2 of 3 drafts…"); a failure keeps the draft on screen; the time chip shows the wall-clock wait.
+- Tests: 95 → 109 (7 new backend tests, 7 new frontend tests). Each intermediate commit was tested on its own.
+- Designer: notice ending now points at Generate (the variants button is gone by then); switcher row wraps on narrow screens; engine chip has a tooltip. Reviewer: approved, no blockers.
+
+**User test (qa-user, local)**
+- Criterion 13: all four steps pass. 3 variants came back; Framework, Pro Tip and Platform Fit followed every switch; engine chip "Cloud"; time chip 83.7 s vs ~83 s observed (old code would have shown 33.7 s). Branded generation with Voice Match 75, repurpose, Library, brand and campaign save and delete all pass. No console errors after reload.
+- Findings for later:
+  1. Leaving the Studio tab (Library, Repurpose, Brand) clears the result, so a user loses their variants by switching tabs. This also stopped qa-user checking the switcher row at mobile width and in light mode.
+  2. Switching variants replays the typing animation; while it runs, the stats and score panels disappear and the page scroll jumps.
+  3. A Platform Fit factor says "could align more clearly with engagement" when the goal is authority: backend wording.
+  4. Pollinations returned a 149 ms answer identical to an earlier run's post, which suggests a provider-side cache; Regenerate with an unchanged brief also returns POSTL's own cached draft for an hour (spec 002 out of scope).
+  - Not a bug: the brief scored 60 on the unbranded variants request and 100 on the branded one, because the brand fills audience, CTA and context.
+
+**Process notes**
+- The five agents loaded as their own types this cycle (engineer and designer did their own work; the coordinator only staged and committed).
+- Splitting commit (b) out of files shared with (c) caused a `git stash pop` conflict; the final files were restored exactly from the kept stash and checked against it before committing. Next time: stage intermediate versions with `update-index` and test with a separate worktree instead of stash.
+
+**Next**
+- Cycle 3 (M0): spec 003, History and Repurpose show Platform Fit labelled and explained (they still show an unexplained score, sorted "By engagement score"); decide the real TikTok and ad character limits.
+- Cycle 4 (M0): the result survives switching Studio tabs; switching variants doesn't replay the typing animation; Regenerate skips the cache. Then M0 is ready to push.
+- Then M1: the Voice Check page, behind `voiceCheck`.
