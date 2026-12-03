@@ -2,8 +2,13 @@ import { categorizeHashtags } from './strategy.service.js';
 
 export function parseProviderOutput(text, request) {
   const raw = text || '';
-  const parsed = tryParseJson(raw) || tryParseJson(extractJson(raw));
+  const stripped = raw.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+  const candidate = extractJson(stripped);
+  const parsed = tryParseJson(stripped) || tryParseJson(candidate) || tryParseJson(escapeControlCharsInStrings(candidate));
   if (parsed?.content) return normalizeStructuredOutput(parsed, request);
+  // Cut-off or otherwise broken JSON: recover the post text instead of showing raw JSON.
+  const recovered = recoverContentField(stripped);
+  if (recovered) return legacyPlainText(recovered, request);
   return legacyPlainText(raw, request);
 }
 
@@ -17,6 +22,41 @@ function extractJson(text) {
   const end = text.lastIndexOf('}');
   if (start === -1 || end === -1 || end <= start) return '';
   return text.slice(start, end + 1);
+}
+
+/** Models often put raw line breaks inside JSON strings, which JSON.parse rejects. */
+function escapeControlCharsInStrings(text) {
+  if (!text) return '';
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      if (escaped) { escaped = false; out += ch; continue; }
+      if (ch === '\\') { escaped = true; out += ch; continue; }
+      if (ch === '"') { inString = false; out += ch; continue; }
+      if (ch === '\n') { out += '\\n'; continue; }
+      if (ch === '\r') { continue; }
+      if (ch === '\t') { out += '\\t'; continue; }
+      out += ch;
+    } else {
+      if (ch === '"') inString = true;
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function recoverContentField(text) {
+  const match = /"content"\s*:\s*"((?:[^"\\]|\\.)*)/s.exec(text || '');
+  if (!match) return '';
+  // A cut-off string can end on a lone backslash; drop it so the remainder still decodes.
+  const body = match[1].replace(/\\$/, '');
+  try {
+    return JSON.parse(`"${body.replace(/\r/g, '').replace(/\n/g, '\\n').replace(/\t/g, '\\t')}"`);
+  } catch {
+    return body.replace(/\\n/g, '\n').replace(/\\"/g, '"');
+  }
 }
 
 export function legacyCleanAIResult(text) {
