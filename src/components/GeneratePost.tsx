@@ -5,7 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, GenerationVariant, VoiceMatch } from '../api/client';
+import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, GenerationVariant } from '../api/client';
 
 // Sub-components
 import ModelSelector from './studio/ModelSelector';
@@ -14,7 +14,7 @@ import FormatSelector, { ContentType } from './studio/FormatSelector';
 import ToneSelector, { Tone } from './studio/ToneSelector';
 import TopicSelector, { Topic } from './studio/TopicSelector';
 import PromptInputArea from './studio/PromptInputArea';
-import PostResultView, { PlatformFit } from './studio/PostResultView';
+import PostResultView, { PlatformFit, ResultVariant } from './studio/PostResultView';
 import ContextSelector, { BrandOption, CampaignOption, buildGenerationContext } from './studio/ContextSelector';
 
 /* ─── Smart Prompt Suggestions ────────────────────────────────────────────── */
@@ -93,6 +93,19 @@ const toPlatformFit = (variant?: GenerationVariant): PlatformFit | null => (
   variant?.analysis ? { score: variant.analysis.score, label: variant.analysis.label } : null
 );
 
+// Everything the result view shows about one variant, so switching variants switches all of it.
+const toResultVariant = (variant: GenerationVariant): ResultVariant => ({
+  content: variant.content,
+  label: variant.label,
+  strategyId: variant.strategyId,
+  framework: variant.strategy?.framework,
+  tip: variant.rationale,
+  hashtags: variant.hashtags ? Object.entries(variant.hashtags).flatMap(([, tags]) => (tags || []).map((tag) => `#${tag}`)).join(' ') : null,
+  platformFit: toPlatformFit(variant),
+  voiceMatch: variant.voiceMatch ?? null,
+  local: variant.provider?.local === true,
+});
+
 const GeneratePost: React.FC = () => {
   const auth = useContext(AuthContext);
   const store = useStore();
@@ -122,9 +135,10 @@ const GeneratePost: React.FC = () => {
   const [topic, setTopic] = useState<'general' | 'motivational' | 'tech' | 'travel' | 'funny' | 'educational' | 'startup'>('general');
   const [contentType, setContentType] = useState<ContentType>('single');
   const [result, setResult] = useState('');
-  const [allVariants, setAllVariants] = useState<string[]>([]);
-  const [voiceMatches, setVoiceMatches] = useState<(VoiceMatch | null)[]>([]);
-  const [strategyBrief, setStrategyBrief] = useState<any>(null);
+  const [variants, setVariants] = useState<ResultVariant[]>([]);
+  // Changes with every new set of variants so the result view goes back to variant 1.
+  const [variantSetId, setVariantSetId] = useState(0);
+  const [strategyBrief, setStrategyBrief] = useState<{ bestTime?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<'submitted' | null>(null);
@@ -158,8 +172,7 @@ const GeneratePost: React.FC = () => {
 
     setLoading(true);
     setResult('');
-    setAllVariants([]);
-    setVoiceMatches([]);
+    setVariants([]);
     setStrategyBrief(null);
     setFeedbackStatus(null);
     setMeta(null);
@@ -180,28 +193,21 @@ const GeneratePost: React.FC = () => {
         ...generationContext,
       }, 60000);
 
-      const variants = data.variants || [];
-      const primaryVariant = variants[0];
+      const received = data.variants || [];
+      const primaryVariant = received[0];
       const primaryResult = primaryVariant?.content || 'No content returned from AI Engine.';
       const imgP = prompt;
 
       setImagePrompt(imgP);
       setResult(primaryResult);
-      setAllVariants(variants.map((variant: GenerationVariant) => variant.content));
-      setVoiceMatches(variants.map((variant: GenerationVariant) => variant.voiceMatch ?? null));
-
-      setStrategyBrief({
-        framework: primaryVariant?.strategy?.framework,
-        tip: primaryVariant?.rationale,
-        hashtags: primaryVariant?.hashtags ? Object.entries(primaryVariant.hashtags).flatMap(([, tags]) => (tags || []).map((tag) => `#${tag}`)).join(' ') : null,
-        bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})`,
-        platformFit: toPlatformFit(primaryVariant),
-      });
+      setVariants(received.map(toResultVariant));
+      setVariantSetId((id) => id + 1);
+      setStrategyBrief({ bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})` });
 
       setMeta(primaryVariant?.provider ? {
         model: primaryVariant.provider.model,
         engine: primaryVariant.provider.name,
-        variants: variants.length,
+        variants: received.length,
         elapsedMs: primaryVariant.provider.latencyMs,
       } : null);
       setElapsedMs(primaryVariant?.provider?.latencyMs || 0);
@@ -255,25 +261,19 @@ const GeneratePost: React.FC = () => {
         ...generationContext,
       }, 90000);
 
-      const variants = data.variants || [];
-      if (variants.length > 0) {
-        setAllVariants(variants.map((variant: GenerationVariant) => variant.content));
-        setVoiceMatches(variants.map((variant: GenerationVariant) => variant.voiceMatch ?? null));
-        setResult(variants[0].content);
-        setStrategyBrief({
-          framework: variants[0].strategy?.framework,
-          tip: variants[0].rationale,
-          hashtags: variants[0].hashtags ? Object.entries(variants[0].hashtags).flatMap(([, tags]) => (tags || []).map((tag) => `#${tag}`)).join(' ') : null,
-          bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})`,
-          platformFit: toPlatformFit(variants[0]),
-        });
-        setMeta(variants[0].provider ? {
-          model: variants[0].provider.model,
-          engine: variants[0].provider.name,
-          variants: variants.length,
-          elapsedMs: variants[0].provider.latencyMs,
+      const received = data.variants || [];
+      if (received.length > 0) {
+        setVariants(received.map(toResultVariant));
+        setVariantSetId((id) => id + 1);
+        setResult(received[0].content);
+        setStrategyBrief({ bestTime: `${data.benchmarkTiming.recommendation} (${data.benchmarkTiming.source})` });
+        setMeta(received[0].provider ? {
+          model: received[0].provider.model,
+          engine: received[0].provider.name,
+          variants: received.length,
+          elapsedMs: received[0].provider.latencyMs,
         } : null);
-        setElapsedMs(variants[0].provider?.latencyMs || 0);
+        setElapsedMs(received[0].provider?.latencyMs || 0);
       }
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[Variants Error]:", error);
@@ -469,8 +469,8 @@ const GeneratePost: React.FC = () => {
       <div className="w-full lg:w-7/12">
         <PostResultView
           result={result}
-          allVariants={allVariants}
-          voiceMatches={voiceMatches}
+          variants={variants}
+          setId={variantSetId}
           imagePrompt={imagePrompt}
           category={contentType}
           platform={platform}
@@ -484,7 +484,6 @@ const GeneratePost: React.FC = () => {
           onRegenerate={handleGenerate}
           loading={loading}
           elapsedMs={elapsedMs}
-          meta={meta}
         />
       </div>
     </div>

@@ -91,6 +91,8 @@ export async function apiRequest<T>(path: string, options: RequestInit & { token
 export interface GenerationVariant {
   id: string;
   label: string;
+  /** Which strategy wrote this variant: 'authority' | 'story' | 'conversion'. */
+  strategyId?: string;
   content: string;
   hook?: string;
   CTA?: string;
@@ -98,7 +100,8 @@ export interface GenerationVariant {
   rationale?: string;
   strategy?: { framework?: string; audienceIntent?: string; contentGoal?: string };
   analysis?: { score: number; label: string; maxScore: number; factors: Array<{ key: string; score: number; max: number; explanation: string }>; disclaimer?: string };
-  provider?: { name: string; model: string; latencyMs: number; finishReason?: string; usage?: unknown };
+  /** `local` is true only for a provider that runs on this machine (Ollama). */
+  provider?: { name: string; model: string; latencyMs: number; finishReason?: string; usage?: unknown; local?: boolean };
   /** Present only when the draft was generated with a brand that has writing samples. */
   voiceMatch?: VoiceMatch;
 }
@@ -119,6 +122,8 @@ export interface VoiceMatch {
 export interface GenerationResponse {
   requestId: string;
   variants: GenerationVariant[];
+  /** Variants that were asked for but did not come back, with the server's reason code. */
+  failedVariants?: Array<{ strategyId: string; label: string; code: string }>;
   briefAnalysis: { score: number; status: string; missing: string[]; suggestions: string[] };
   benchmarkTiming: { timezone: string; source: string; recommendation: string; disclaimer: string };
 }

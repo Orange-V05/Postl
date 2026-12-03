@@ -9,9 +9,28 @@ export interface PlatformFit {
   label: string;
 }
 
+/** Everything the result view shows about one variant; switching variants switches all of it. */
+export interface ResultVariant {
+  content: string;
+  label?: string;
+  strategyId?: string;
+  framework?: string;
+  tip?: string;
+  hashtags?: string | null;
+  /** The backend's Platform Fit Score for this draft. */
+  platformFit?: PlatformFit | null;
+  /** Present only when the draft was generated with a brand that has writing samples. */
+  voiceMatch?: VoiceMatch | null;
+  /** True only when the provider that wrote this variant runs locally (Ollama). */
+  local?: boolean;
+}
+
 interface PostResultViewProps {
+  /** The primary text; shown on its own when there are no variants (e.g. an error message). */
   result: string;
-  allVariants?: string[];
+  variants?: ResultVariant[];
+  /** Changes with every new set of variants, so the view can go back to variant 1. */
+  setId?: number;
   imagePrompt: string;
   category: string;
   platform: string;
@@ -21,20 +40,13 @@ interface PostResultViewProps {
   handleCopy: (text?: string) => void;
   feedbackStatus: 'submitted' | null;
   handleFeedback: (type: 'helpful' | 'unhelpful') => void;
+  /** Values shared by the whole request; per-variant values live on each variant. */
   strategyBrief?: {
-    hashtags?: string | null;
     bestTime?: string;
-    tip?: string;
-    framework?: string;
-    /** The backend's Platform Fit Score for this draft. */
-    platformFit?: PlatformFit | null;
   } | null;
   onRegenerate?: () => void;
   loading?: boolean;
   elapsedMs?: number;
-  meta?: { model?: string; engine?: string; variants?: number };
-  /** One entry per variant; null or missing when the draft was generated without a brand. */
-  voiceMatches?: (VoiceMatch | null)[];
 }
 
 const platformLabels: Record<string, string> = {
@@ -273,21 +285,24 @@ const renderFormattedContent = (text: string, category: string, fontSize: number
 };
 
 const PostResultView: React.FC<PostResultViewProps> = ({
-  result, allVariants, category, platform, fontSize,
+  result, variants: variantList, setId, category, platform, fontSize,
   copied, handleCopy, feedbackStatus, handleFeedback,
-  strategyBrief, onRegenerate, loading, elapsedMs, meta, voiceMatches
+  strategyBrief, onRegenerate, loading, elapsedMs
 }) => {
   const [activeVariant, setActiveVariant] = useState(0);
-  const variants = allVariants && allVariants.length > 0 ? allVariants : (result ? [result] : []);
-  const currentText = variants[activeVariant] || result || '';
+  const variants: ResultVariant[] = variantList && variantList.length > 0 ? variantList : (result ? [{ content: result }] : []);
+  // Only variants that came from the server carry provider details; a bare result (e.g. an error) shows no engine chip.
+  const current: ResultVariant | undefined = variantList && variantList.length > 0 ? variantList[activeVariant] ?? variantList[0] : undefined;
+  const currentText = current?.content || variants[0]?.content || result || '';
   const { displayed, isTyping } = useTypewriter(currentText);
   const contentStats = analyzeContent(currentText);
-  const voiceMatch = voiceMatches?.[activeVariant] ?? null;
+  const voiceMatch = current?.voiceMatch ?? null;
+  const showBrief = Boolean(strategyBrief?.bestTime || current?.platformFit || current?.hashtags || current?.framework || current?.tip);
 
-  // Reset active variant on new results
+  // Go back to variant 1 whenever a new set arrives, even if its first text is unchanged.
   useEffect(() => {
     setActiveVariant(0);
-  }, [result]);
+  }, [result, setId]);
 
   return (
     <AnimatePresence mode="wait">
@@ -310,11 +325,11 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 </span>
                 <span className="text-muted/30 text-xs font-medium">/</span>
                 <span className="text-[var(--muted-color)] text-xs font-medium">{category}</span>
-                {meta?.engine && (
+                {current && (
                   <>
                     <span className="text-muted/30 text-xs font-medium">/</span>
-                    <span className="px-2 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs font-mono text-[var(--muted-color)]">
-                      {meta.engine === 'cloud' ? 'Cloud' : 'Local'}
+                    <span data-testid="engine-chip" title={current.local === true ? 'Written by a model running locally (Ollama)' : 'Written by a hosted AI model'} className="px-2 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs font-mono text-[var(--muted-color)]">
+                      {current.local === true ? 'Local' : 'Cloud'}
                     </span>
                   </>
                 )}
@@ -413,6 +428,8 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                     <button
                       key={i}
                       onClick={() => setActiveVariant(i)}
+                      aria-label={`Show variant ${i + 1}`}
+                      aria-pressed={activeVariant === i}
                       className={`variant-dot ${activeVariant === i ? 'active' : ''}`}
                     />
                   ))}
@@ -427,6 +444,9 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 <span className="text-xs font-medium text-[var(--muted-color)] ml-2">
                   Variant {activeVariant + 1} of {variants.length}
                 </span>
+                {current?.label && (
+                  <span className="text-xs text-[var(--muted-color)]">· {current.label}</span>
+                )}
               </div>
             )}
 
@@ -444,7 +464,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
             {voiceMatch && !isTyping && <VoiceMatchPanel match={voiceMatch} />}
 
             {/* Strategy Brief + Platform Fit Score */}
-            {strategyBrief && !isTyping && (
+            {showBrief && !isTyping && (
               <motion.div
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -452,15 +472,15 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 className="mb-6"
               >
                 {/* Platform Fit Score (the character count lives in the platform-limit bar above) */}
-                {strategyBrief.platformFit && (
+                {current?.platformFit && (
                   <div className="mb-4 p-4 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
-                    <PlatformFitScore fit={strategyBrief.platformFit} />
+                    <PlatformFitScore fit={current.platformFit} />
                   </div>
                 )}
 
                 {/* Strategy Cards */}
                 <div className="grid grid-cols-2 gap-3">
-                  {strategyBrief.bestTime && (
+                  {strategyBrief?.bestTime && (
                     <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
                       <FaClock className="text-accent mt-0.5 flex-shrink-0" size={12} />
                       <div>
@@ -469,30 +489,30 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                       </div>
                     </div>
                   )}
-                  {strategyBrief.hashtags && (
+                  {current?.hashtags && (
                     <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
                       <FaHashtag className="text-accent mt-0.5 flex-shrink-0" size={12} />
                       <div>
                         <p className="text-xs text-[var(--muted-color)] mb-1">Hashtags</p>
-                        <p className="text-[var(--text-color)] text-xs font-medium line-clamp-2">{strategyBrief.hashtags}</p>
+                        <p className="text-[var(--text-color)] text-xs font-medium line-clamp-2">{current.hashtags}</p>
                       </div>
                     </div>
                   )}
-                  {strategyBrief.framework && (
+                  {current?.framework && (
                     <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
                       <FaLayerGroup className="text-accent mt-0.5 flex-shrink-0" size={12} />
                       <div>
                         <p className="text-xs text-[var(--muted-color)] mb-1">Framework</p>
-                        <p className="text-[var(--text-color)] text-xs font-medium">{strategyBrief.framework}</p>
+                        <p className="text-[var(--text-color)] text-xs font-medium">{current.framework}</p>
                       </div>
                     </div>
                   )}
-                  {strategyBrief.tip && (
+                  {current?.tip && (
                     <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-accent/5 border border-accent/15">
                       <FaLightbulb className="text-accent mt-0.5 flex-shrink-0" size={12} />
                       <div>
                         <p className="text-xs text-accent mb-1">Pro Tip</p>
-                        <p className="text-[var(--text-color)] text-xs font-medium">{strategyBrief.tip}</p>
+                        <p className="text-[var(--text-color)] text-xs font-medium">{current.tip}</p>
                       </div>
                     </div>
                   )}

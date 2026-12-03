@@ -1,5 +1,5 @@
 import { render, screen, act } from '@testing-library/react';
-import PostResultView from './PostResultView';
+import PostResultView, { type ResultVariant } from './PostResultView';
 import type { VoiceMatch } from '../../api/client';
 
 const match: VoiceMatch = {
@@ -36,11 +36,16 @@ function renderFinished(props: Partial<React.ComponentProps<typeof PostResultVie
   vi.useRealTimers();
 }
 
-const draft349 = `${'Fresh roast, honest price. '.repeat(12)}${'x'.repeat(25)}`;
+// One server variant carrying the given per-variant values.
+function one(extra: Partial<ResultVariant>, content = baseProps.result) {
+  return { result: content, variants: [{ content, ...extra }] };
+}
+
+const draft349 =`${'Fresh roast, honest price. '.repeat(12)}${'x'.repeat(25)}`;
 
 describe('PostResultView Platform Fit and stats', () => {
   it('shows Platform Fit with its label, what it checks and what it is not', () => {
-    renderFinished({ strategyBrief: { platformFit: { score: 72, label: 'usable' } } });
+    renderFinished(one({ platformFit: { score: 72, label: 'usable' } }));
     const panel = screen.getByRole('region', { name: 'Platform Fit' });
     expect(panel).toHaveTextContent('72');
     expect(panel).toHaveTextContent('Usable');
@@ -49,12 +54,12 @@ describe('PostResultView Platform Fit and stats', () => {
   });
 
   it('uses the backend thresholds for its label', () => {
-    renderFinished({ strategyBrief: { platformFit: { score: 85, label: 'strong' } } });
+    renderFinished(one({ platformFit: { score: 85, label: 'strong' } }));
     expect(screen.getByRole('region', { name: 'Platform Fit' })).toHaveTextContent('Strong fit');
   });
 
   it('shows a score of 0 instead of hiding it', () => {
-    renderFinished({ strategyBrief: { platformFit: { score: 0, label: 'needs-work' } } });
+    renderFinished(one({ platformFit: { score: 0, label: 'needs-work' } }));
     const panel = screen.getByRole('region', { name: 'Platform Fit' });
     expect(panel).toHaveTextContent('0');
     expect(panel).toHaveTextContent('Needs work');
@@ -62,9 +67,9 @@ describe('PostResultView Platform Fit and stats', () => {
 
   it.each([
     ['unbranded', {}],
-    ['branded', { voiceMatches: [match] }],
+    ['branded', { voiceMatch: match }],
   ])('makes no engagement, momentum or "excellent" claims (%s)', (_name, extra) => {
-    renderFinished({ result: draft349, strategyBrief: { platformFit: { score: 90, label: 'strong' } }, ...extra });
+    renderFinished(one({ platformFit: { score: 90, label: 'strong' }, ...extra }, draft349));
     // Make sure the finished view (with its score panels) is what we are checking.
     expect(screen.getByRole('region', { name: 'Platform Fit' })).toBeInTheDocument();
     const text = document.body.textContent || '';
@@ -84,7 +89,7 @@ describe('PostResultView Platform Fit and stats', () => {
 
   it('shows one character count, against the platform limit', () => {
     expect(draft349).toHaveLength(349);
-    renderFinished({ result: draft349, platform: 'linkedin', strategyBrief: { platformFit: { score: 90, label: 'strong' } } });
+    renderFinished({ ...one({ platformFit: { score: 90, label: 'strong' } }, draft349), platform: 'linkedin' });
     expect(screen.getAllByText(/\b349 \/ \d+/)).toHaveLength(1);
     expect(screen.getByText('349 / 3000')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('/ 25');
@@ -93,7 +98,7 @@ describe('PostResultView Platform Fit and stats', () => {
 
 describe('PostResultView Voice Match', () => {
   it('shows the score, label, notes and what it measures for a branded draft', () => {
-    renderFinished({ voiceMatches: [match] });
+    renderFinished(one({ voiceMatch: match }));
     const panel = screen.getByRole('region', { name: 'Voice Match' });
     expect(panel).toHaveTextContent('84');
     expect(panel).toHaveTextContent('Sounds like your brand');
@@ -105,7 +110,69 @@ describe('PostResultView Voice Match', () => {
   it('shows nothing extra for a draft generated without a brand', () => {
     renderFinished();
     expect(screen.queryByRole('region', { name: 'Voice Match' })).not.toBeInTheDocument();
-    renderFinished({ voiceMatches: [null] });
+    renderFinished(one({ voiceMatch: null }));
     expect(screen.queryByRole('region', { name: 'Voice Match' })).not.toBeInTheDocument();
+  });
+});
+
+describe('PostResultView per-variant details', () => {
+  const variantSet: ResultVariant[] = [
+    { content: 'First draft about the roast.', label: 'Your draft', framework: 'Framework Alpha', tip: 'Tip alpha only', hashtags: '#alphaTag', platformFit: { score: 61, label: 'usable' }, voiceMatch: { ...match, score: 44 }, local: false },
+    { content: 'Second draft, a story.', label: 'Personal Story / Emotional', framework: 'Framework Beta', tip: 'Tip beta only', hashtags: '#betaTag', platformFit: { score: 77, label: 'usable' }, voiceMatch: { ...match, score: 58 }, local: true },
+    { content: 'Third draft, contrarian.', label: 'Contrarian / High-Conversion', framework: 'Framework Gamma', tip: 'Tip gamma only', hashtags: '#gammaTag', platformFit: { score: 93, label: 'strong' }, voiceMatch: { ...match, score: 86 } },
+  ];
+  const finish = () => act(() => { vi.advanceTimersByTime(10_000); });
+  const pick = (n: number) => { act(() => { screen.getByRole('button', { name: `Show variant ${n}` }).click(); }); finish(); };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function expectOnly(index: number) {
+    const v = variantSet[index];
+    const text = document.body.textContent || '';
+    expect(text).toContain(v.content);
+    expect(text).toContain(`Variant ${index + 1} of 3`);
+    expect(screen.getByRole('region', { name: 'Platform Fit' })).toHaveTextContent(String(v.platformFit!.score));
+    expect(screen.getByRole('region', { name: 'Voice Match' })).toHaveTextContent(String(v.voiceMatch!.score));
+    variantSet.forEach((other, i) => {
+      const shown = i === index;
+      for (const value of [other.framework!, other.tip!, other.hashtags!, other.content]) {
+        if (shown) expect(text).toContain(value); else expect(text).not.toContain(value);
+      }
+      if (!shown) {
+        expect(screen.getByRole('region', { name: 'Platform Fit' })).not.toHaveTextContent(String(other.platformFit!.score));
+        expect(screen.getByRole('region', { name: 'Voice Match' })).not.toHaveTextContent(String(other.voiceMatch!.score));
+      }
+    });
+  }
+
+  it('shows only the selected variant\'s framework, tip, hashtags, Platform Fit and Voice Match', () => {
+    render(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={1} />);
+    finish();
+    expectOnly(0);
+    pick(2);
+    expectOnly(1);
+    pick(3);
+    expectOnly(2);
+  });
+
+  it('the engine chip says Local only for a local variant and follows the switch', () => {
+    render(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={1} />);
+    finish();
+    expect(screen.getByTestId('engine-chip')).toHaveTextContent('Cloud');
+    pick(2);
+    expect(screen.getByTestId('engine-chip')).toHaveTextContent('Local');
+    pick(3); // no `local` field at all
+    expect(screen.getByTestId('engine-chip')).toHaveTextContent('Cloud');
+  });
+
+  it('a new set goes back to variant 1 even when its first text is unchanged', () => {
+    const { rerender } = render(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={1} />);
+    finish();
+    pick(3);
+    expect(document.body.textContent).toContain('Variant 3 of 3');
+    rerender(<PostResultView {...baseProps} result={variantSet[0].content} variants={[...variantSet]} setId={2} />);
+    finish();
+    expectOnly(0);
   });
 });
