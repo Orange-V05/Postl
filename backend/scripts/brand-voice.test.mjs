@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import { attachVoiceMatch, buildVoiceProfile, resolveVoiceProfile, splitVocabulary, voiceSourceHash, VOICE_MATCH_MEASURES } from '../src/services/voice/brandVoice.service.js';
+import { compileBrandVoice } from '../src/controllers/brandVoice.controller.js';
+
+const brand = {
+  userId: 'u1',
+  brandName: 'Harbour Coffee',
+  vocabularyUse: 'fresh, honest; roast date\nfarm',
+  vocabularyAvoid: 'artisanal, game-changer, synergy',
+  sampleContent: [
+    'We roasted on Monday. It ships Tuesday. You drink it by Friday.',
+    'Our Ethiopian lot costs us $4.10 a pound at the farm gate. We print that on the bag.',
+    'No blends hiding cheap beans. Just one farm, one roast date, one honest price.',
+    'Grind right before you brew. It makes more difference than any gadget.',
+  ].join('\n\n'),
+};
+
+test('splitVocabulary accepts commas, semicolons and new lines', () => {
+  assert.deepEqual(splitVocabulary(brand.vocabularyUse), ['fresh', 'honest', 'roast date', 'farm']);
+  assert.deepEqual(splitVocabulary(''), []);
+});
+
+test('buildVoiceProfile compiles samples and returns null without them', () => {
+  const profile = buildVoiceProfile(brand);
+  assert.equal(profile.sampleCount, 4);
+  assert.equal(profile.confidence, 'medium');
+  assert.deepEqual(profile.avoid, ['artisanal', 'game-changer', 'synergy']);
+  assert.equal(profile.sourceHash, voiceSourceHash(brand));
+  assert.equal(buildVoiceProfile({ ...brand, sampleContent: '' }), null);
+  assert.equal(buildVoiceProfile({ ...brand, sampleContent: 'too short' }), null);
+});
+
+test('resolveVoiceProfile reuses a fresh stored profile and recompiles a stale one', () => {
+  const stored = { ...buildVoiceProfile(brand), marker: 'stored' };
+  assert.equal(resolveVoiceProfile({ ...brand, voiceProfile: stored }).marker, 'stored');
+  const edited = { ...brand, sampleContent: `${brand.sampleContent}\n\nWe changed our roast schedule to twice a week this month.`, voiceProfile: stored };
+  const fresh = resolveVoiceProfile(edited);
+  assert.equal(fresh.marker, undefined);
+  assert.equal(fresh.sampleCount, 5);
+});
+
+test('attachVoiceMatch leaves unbranded results untouched', () => {
+  const data = { requestId: 'r', variants: [{ id: 'v1', content: 'Hello there, this is a draft.' }] };
+  assert.equal(attachVoiceMatch(data, null), data);
+  assert.deepEqual(attachVoiceMatch(data, null), { requestId: 'r', variants: [{ id: 'v1', content: 'Hello there, this is a draft.' }] });
+});
+
+test('attachVoiceMatch scores each variant without mutating the input', () => {
+  const profile = buildVoiceProfile(brand);
+  const data = { requestId: 'r', variants: [
+    { id: 'in', content: 'Our Colombian lot roasted on Monday. It ships Wednesday. One farm, one honest price.' },
+    { id: 'off', content: 'In today\'s fast-paced landscape, our artisanal synergy is a game-changer for every coffee lover worldwide!!! 🚀🚀 #coffee #viral #trending' },
+  ] };
+  const out = attachVoiceMatch(data, profile);
+  assert.equal(data.variants[0].voiceMatch, undefined);
+  const [inVoice, offVoice] = out.variants;
+  assert.ok(inVoice.voiceMatch.score > offVoice.voiceMatch.score + 20, `${inVoice.voiceMatch.score} vs ${offVoice.voiceMatch.score}`);
+  assert.deepEqual(offVoice.voiceMatch.avoidHits, ['artisanal', 'game-changer', 'synergy']);
+  assert.equal(inVoice.voiceMatch.measures, VOICE_MATCH_MEASURES);
+  assert.match(VOICE_MATCH_MEASURES, /does not predict reach or engagement/);
+});
+
+function fakeFirestore(docs) {
+  const updates = [];
+  return {
+    updates,
+    collection(name) {
+      return {
+        doc(id) {
+          return {
+            async get() { const data = docs[`${name}/${id}`]; return { exists: data !== undefined, data: () => data }; },
+            async update(patch) { updates.push({ path: `${name}/${id}`, patch }); },
+          };
+        },
+      };
+    },
+  };
+}
+
+async function call(firestore, { brandId = 'b1', uid = 'u1' } = {}) {
+  let body; let error;
+  const res = { json(payload) { body = payload; return res; } };
+  await compileBrandVoice({ params: { brandId }, user: { uid }, requestId: 'req' }, res, (err) => { error = err; }, { firestore });
+  return { body, error };
+}
+
+test('POST /brands/:id/voice-profile stores the compiled profile for the owner', async () => {
+  const firestore = fakeFirestore({ 'brands/b1': brand });
+  const { body, error } = await call(firestore);
+  assert.equal(error, undefined);
+  assert.equal(body.data.voiceProfile.sampleCount, 4);
+  assert.equal(body.data.reason, null);
+  assert.equal(firestore.updates.length, 1);
+  assert.equal(firestore.updates[0].patch.voiceProfile.sourceHash, voiceSourceHash(brand));
+});
+
+test('POST /brands/:id/voice-profile clears the profile when there are no samples', async () => {
+  const firestore = fakeFirestore({ 'brands/b1': { ...brand, sampleContent: '' } });
+  const { body } = await call(firestore);
+  assert.equal(body.data.voiceProfile, null);
+  assert.equal(body.data.reason, 'no_samples');
+  assert.equal(firestore.updates[0].patch.voiceProfile, null);
+});
+
+test('POST /brands/:id/voice-profile hides other users\' brands and rejects bad ids', async () => {
+  const firestore = fakeFirestore({ 'brands/b1': brand });
+  const other = await call(firestore, { uid: 'someone-else' });
+  assert.equal(other.error.code, 'brand_not_found');
+  assert.equal(other.error.status, 404);
+  const bad = await call(firestore, { brandId: '../users/u1' });
+  assert.equal(bad.error.code, 'validation_error');
+  assert.equal(firestore.updates.length, 0);
+});

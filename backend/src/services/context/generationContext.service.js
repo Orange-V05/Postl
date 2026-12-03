@@ -36,7 +36,8 @@ function pick(data, fields) {
   return out;
 }
 
-async function loadOwned({ firestore, collection, id, uid, notFoundCode, label, requestId }) {
+/** Loads one document and checks it belongs to `uid`. Returns the full document data. */
+export async function loadOwned({ firestore, collection, id, uid, notFoundCode, label, requestId }) {
   const idHash = safeHashId(`${collection}/${id}`);
   let snap;
   try {
