@@ -119,7 +119,7 @@ const GeneratePost: React.FC = () => {
     return () => clearTimeout(id);
   }, [prompt]);
   const [platform, setPlatform] = useState<Platform>('twitter');
-  const [topic, setTopic] = useState<'general' | 'motivational' | 'tech' | 'travel' | 'funny' | 'educational' | 'startup'>('tech');
+  const [topic, setTopic] = useState<'general' | 'motivational' | 'tech' | 'travel' | 'funny' | 'educational' | 'startup'>('general');
   const [contentType, setContentType] = useState<ContentType>('single');
   const [result, setResult] = useState('');
   const [allVariants, setAllVariants] = useState<string[]>([]);

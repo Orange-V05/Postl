@@ -36,6 +36,7 @@ const TopicSelector: React.FC<TopicSelectorProps> = ({ topic, setTopic }) => {
           <motion.button
             key={t.id}
             onClick={() => setTopic(t.id)}
+            aria-pressed={topic === t.id}
             className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors border ${
               topic === t.id
                 ? 'bg-accent/20 border-accent/50 text-accent  '
