@@ -3,6 +3,20 @@ import { validateGenerationRequest } from '../validation/generation.schema.js';
 import { generateContent } from '../services/generation/generation.service.js';
 import { assertUserQuota, releaseUserQuota } from '../services/quota/quota.service.js';
 import { loadGenerationContext } from '../services/context/generationContext.service.js';
+import { attachVoiceMatch } from '../services/voice/brandVoice.service.js';
+import { createLogger } from '../utils/logger.js';
+
+const logger = createLogger('generation');
+
+// Voice Match is extra information about a draft that already succeeded; a scoring problem must not cost the user it.
+function scoreVoice(data, voiceProfile, requestId) {
+  try {
+    return attachVoiceMatch(data, voiceProfile);
+  } catch (err) {
+    logger.warn('Voice match scoring failed', { requestId, message: err?.message });
+    return data;
+  }
+}
 
 export async function generatePost(req, res, next) {
   const { error, value } = validateGenerationRequest(req.body);
@@ -12,9 +26,10 @@ export async function generatePost(req, res, next) {
 
   const uid = req.user?.uid;
   let context;
+  let voiceProfile;
   try {
     // Load brand and campaign before reserving quota, so a bad id costs nothing.
-    context = await loadGenerationContext({ uid, brandProfileId: value.brandProfileId, campaignId: value.campaignId, requestId: req.requestId });
+    ({ voiceProfile, ...context } = await loadGenerationContext({ uid, brandProfileId: value.brandProfileId, campaignId: value.campaignId, requestId: req.requestId }));
   } catch (err) {
     return next(err);
   }
@@ -36,7 +51,7 @@ export async function generatePost(req, res, next) {
       callToAction: value.callToAction || context.campaign?.CTA || context.brand?.ctaStyle || '',
     };
     const data = await generateContent({ request, user: req.user, requestId: req.requestId });
-    return res.json({ data, error: null });
+    return res.json({ data: scoreVoice(data, voiceProfile, req.requestId), error: null });
   } catch (err) {
     await releaseUserQuota({ uid, kind: 'generation', reservation, requestId: req.requestId });
     return next(err);

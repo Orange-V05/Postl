@@ -2,6 +2,7 @@ import { getFirebaseFirestore } from '../../config/firebaseAdmin.js';
 import { ApiError } from '../../middleware/errorHandler.js';
 import { createLogger } from '../../utils/logger.js';
 import { safeFirebaseErrorMeta, safeHashId } from '../../utils/firebaseDiagnostics.js';
+import { resolveVoiceProfile } from '../voice/brandVoice.service.js';
 
 const logger = createLogger('generation-context');
 
@@ -55,7 +56,8 @@ export async function loadOwned({ firestore, collection, id, uid, notFoundCode, 
 
 /**
  * Loads the brand voice and campaign named by id, checking that both belong to `uid`.
- * Returns `{ brand?, campaign? }` with whitelisted, length-clipped string fields.
+ * Returns `{ brand?, campaign?, voiceProfile? }`: whitelisted, length-clipped string fields for the
+ * prompt, plus the brand's compiled voice profile (null when the brand has no writing samples).
  */
 export async function loadGenerationContext({ uid, brandProfileId, campaignId, requestId, firestore = getFirebaseFirestore() }) {
   if (!brandProfileId && !campaignId) return {};
@@ -68,7 +70,11 @@ export async function loadGenerationContext({ uid, brandProfileId, campaignId, r
   ]);
 
   const context = {};
-  if (brandDoc) context.brand = pick(brandDoc, BRAND_FIELDS);
+  if (brandDoc) {
+    context.brand = pick(brandDoc, BRAND_FIELDS);
+    // Compiled from the full samples, not the clipped prompt copy. Used to score drafts, never sent to the model.
+    context.voiceProfile = resolveVoiceProfile(brandDoc);
+  }
   if (campaignDoc) context.campaign = pick(campaignDoc, CAMPAIGN_FIELDS);
   return context;
 }
