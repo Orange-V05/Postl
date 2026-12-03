@@ -108,7 +108,7 @@ export interface GenerationResponse {
   benchmarkTiming: { timezone: string; source: string; recommendation: string; disclaimer: string };
 }
 
-export function generatePost(token: string | null, body: Record<string, unknown>, timeoutMs = 60000) {
+export function generatePost(token: string | null, body: Record<string, unknown>, timeoutMs = 150000) {
   return apiRequest<GenerationResponse>('/generate-post', { method: 'POST', token, timeoutMs, body: JSON.stringify(body) });
 }
 
@@ -131,9 +131,37 @@ export interface RepurposeAsset {
 export interface RepurposeResponse {
   requestId: string;
   assets: RepurposeAsset[];
+  failed?: Array<{ output: string; code: string; message: string }>;
   message?: string;
 }
 
-export function repurposeContent(token: string | null, body: Record<string, unknown>, timeoutMs = 90000) {
+export function repurposeContent(token: string | null, body: Record<string, unknown>, timeoutMs = 240000) {
   return apiRequest<RepurposeResponse>('/repurpose', { method: 'POST', token, timeoutMs, body: JSON.stringify(body) });
+}
+
+export function describeApiError(err: unknown, fallback = 'POSTL could not reach the backend. Check that the API server is running.') {
+  if (!(err instanceof ApiClientError)) return fallback;
+  switch (err.code) {
+    case 'ai_timeout':
+    case 'request_timeout':
+      return 'The AI engine took too long to answer. Try again, or shorten the brief.';
+    case 'ai_unavailable':
+    case 'free_models_temporarily_unavailable':
+      return 'The AI engine is busy right now. Try again in a moment.';
+    case 'ai_busy':
+      return err.message || 'The free AI engine allows one reply about every 45 seconds. Try again shortly.';
+    case 'quota_exceeded':
+      return 'Your daily quota is full. Try again tomorrow.';
+    case 'network_unavailable':
+      return fallback;
+    case 'auth_missing_token':
+    case 'auth_invalid_token':
+      return 'Your session expired. Sign in again to continue.';
+    default:
+      return err.message || `Request failed (${err.code})`;
+  }
+}
+
+export function sendFeedback(token: string | null, body: { type: 'like' | 'dislike' | 'bug' | 'idea' | 'general'; message?: string; rating?: number; variantId?: string; requestId?: string }) {
+  return apiRequest<{ id: string; accepted: boolean }>('/feedback', { method: 'POST', token, timeoutMs: 15000, body: JSON.stringify(body) });
 }

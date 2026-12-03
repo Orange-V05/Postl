@@ -4,7 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { repurposeContent, ApiClientError, RepurposeAsset } from '../api/client';
+import { repurposeContent, describeApiError, RepurposeAsset } from '../api/client';
 import {
   FaSyncAlt, FaCheck, FaRegCopy, FaSpinner, FaChevronDown,
   FaHashtag, FaLightbulb, FaLayerGroup, FaSave, FaExclamationTriangle
@@ -227,26 +227,24 @@ const RepurposeStudio: React.FC = () => {
         outputs: Array.from(selectedOutputs),
         objective,
         tone,
-        modelId: prefs?.selectedModel || 'balanced-cloud',
+        modelId: prefs?.selectedModel || 'free-cloud',
       });
 
       if (data.message && data.assets.length === 0) {
         setError(data.message);
       } else {
         setResults(data.assets);
+        if (data.failed?.length) {
+          setError(`${data.failed.length} of ${data.failed.length + data.assets.length} outputs were skipped. ${data.failed[0].message}`);
+        }
+        data.assets.forEach((asset) => {
+          const [assetPlatform] = asset.output.split('-');
+          store?.incrementUsage?.(assetPlatform === 'x' ? 'twitter' : assetPlatform, tone);
+        });
       }
     } catch (err: any) {
       if (import.meta.env.DEV) console.error('[Repurpose Error]', err);
-      if (err instanceof ApiClientError) {
-        const msg = err.code === 'quota_exceeded'
-          ? 'Your daily repurpose quota is full. Try again tomorrow.'
-          : err.code === 'free_models_temporarily_unavailable'
-            ? 'The free AI engine is temporarily unavailable. Please try again in a moment.'
-            : `${err.message} (${err.code})`;
-        setError(msg);
-      } else {
-        setError('Could not reach the backend. Check the API configuration.');
-      }
+      setError(describeApiError(err));
     } finally {
       setLoading(false);
       if (timerRef.current) clearInterval(timerRef.current);

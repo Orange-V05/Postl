@@ -5,7 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { generatePost, ApiClientError, GenerationVariant } from '../api/client';
+import { generatePost, describeApiError, sendFeedback, GenerationVariant } from '../api/client';
 
 // Sub-components
 import ModelSelector from './studio/ModelSelector';
@@ -15,6 +15,7 @@ import ToneSelector, { Tone } from './studio/ToneSelector';
 import TopicSelector, { Topic } from './studio/TopicSelector';
 import PromptInputArea from './studio/PromptInputArea';
 import PostResultView from './studio/PostResultView';
+import ContextSelector, { BrandOption, CampaignOption, buildGenerationContext } from './studio/ContextSelector';
 
 /* ─── Smart Prompt Suggestions ────────────────────────────────────────────── */
 const platformSuggestions: Record<string, string[]> = {
@@ -80,7 +81,7 @@ const getPromptReadiness = (prompt: string) => {
 };
 
 const fallbackPrefs = {
-  selectedModel: 'balanced-cloud',
+  selectedModel: 'free-cloud',
   creativity: 0.7,
   tone: 'professional' as const,
   fontSize: 28,
@@ -94,6 +95,9 @@ const GeneratePost: React.FC = () => {
   const setPrefs = store?.setPrefs || (() => undefined);
   const addRecentPrompt = store?.addRecentPrompt || (() => undefined);
   const recentPrompts = store?.recentPrompts || [];
+  const incrementUsage = store?.incrementUsage || (() => undefined);
+  const [context, setContext] = useState<{ brandId: string; campaignId: string; brand: BrandOption | null; campaign: CampaignOption | null }>({ brandId: '', campaignId: '', brand: null, campaign: null });
+  const generationContext = buildGenerationContext(context.brand, context.campaign);
 
   const [prompt, setPrompt] = useState<string>(() => {
     try { return localStorage.getItem('postl:draft') || ''; } catch { return ''; }
@@ -166,7 +170,7 @@ const GeneratePost: React.FC = () => {
         creativity: prefs.creativity,
         variants: 1,
         modelId: prefs.selectedModel,
-        objective: 'engagement',
+        ...generationContext,
       }, 60000);
 
       const variants = data.variants || [];
@@ -196,8 +200,9 @@ const GeneratePost: React.FC = () => {
       } : null);
       setElapsedMs(primaryVariant?.provider?.latencyMs || 0);
 
-      // Save to recent prompts
+      // Save to recent prompts and count it for Analytics
       addRecentPrompt(prompt);
+      if (primaryVariant) incrementUsage(platform, prefs.tone);
 
       // Save to Firestore
       const postData = {
@@ -210,6 +215,8 @@ const GeneratePost: React.FC = () => {
         tone: prefs.tone,
         model: prefs.selectedModel,
         platformFitScore: primaryVariant?.analysis?.score ?? null,
+        brandId: generationContext.brandProfileId,
+        campaignId: generationContext.campaignId,
         timestamp: serverTimestamp()
       };
 
@@ -217,17 +224,7 @@ const GeneratePost: React.FC = () => {
 
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[AI Generation Error]", error);
-      if (error instanceof ApiClientError) {
-        const support = error.requestId ? ` Request ID: ${error.requestId}` : '';
-        const friendlyMessage = error.code === 'free_models_temporarily_unavailable'
-          ? 'The free AI engine is temporarily unavailable. Please try again in a moment.'
-          : error.code === 'quota_exceeded'
-            ? 'Your daily content quota is full. Please try again tomorrow.'
-            : `${error.message} (${error.code})`;
-        setResult(`AI Engine Error: ${friendlyMessage}.${support}`);
-      } else {
-        setResult('AI Engine Error: POSTL could not reach the backend. Check the backend deployment and API configuration.');
-      }
+      setResult(`AI Engine Error: ${describeApiError(error)}`);
     } finally {
       setLoading(false);
     }
@@ -249,7 +246,7 @@ const GeneratePost: React.FC = () => {
         creativity: prefs.creativity,
         variants: 3,
         modelId: prefs.selectedModel,
-        objective: 'engagement',
+        ...generationContext,
       }, 90000);
 
       const variants = data.variants || [];
@@ -274,7 +271,7 @@ const GeneratePost: React.FC = () => {
       }
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[Variants Error]:", error);
-      if (error instanceof ApiClientError) setResult(`AI Engine Error: ${error.message} (${error.code}).${error.requestId ? ` Request ID: ${error.requestId}` : ''}`);
+      setResult(`AI Engine Error: ${describeApiError(error)}`);
     } finally {
       setLoading(false);
     }
@@ -289,21 +286,30 @@ const GeneratePost: React.FC = () => {
   };
 
   const handleFeedback = async (type: 'helpful' | 'unhelpful') => {
-    if (!auth?.user || !result || !db) return;
+    if (!auth?.user || !result) return;
+    const message = `[${platform}/${contentType}] ${prompt}`.slice(0, 2000);
     try {
-      await addDoc(collection(db, 'feedback'), {
-        userId: auth.user.uid,
-        prompt,
-        result,
-        feedback: type,
-        engine: 'cloud',
-        platform,
-        contentType,
-        timestamp: serverTimestamp()
-      });
+      const token = await auth.getToken();
+      await sendFeedback(token, { type: type === 'helpful' ? 'like' : 'dislike', message, rating: type === 'helpful' ? 5 : 1 });
       setFeedbackStatus('submitted');
     } catch (err) {
-      console.error('Feedback failed:', err);
+      if (import.meta.env.DEV) console.warn('Backend feedback failed, falling back to Firestore:', err);
+      if (!db) return;
+      try {
+        await addDoc(collection(db, 'feedback'), {
+          userId: auth.user.uid,
+          prompt,
+          result,
+          feedback: type,
+          engine: meta?.engine || 'cloud',
+          platform,
+          contentType,
+          timestamp: serverTimestamp()
+        });
+        setFeedbackStatus('submitted');
+      } catch (fallbackErr) {
+        console.error('Feedback failed:', fallbackErr);
+      }
     }
   };
 
@@ -330,6 +336,7 @@ const GeneratePost: React.FC = () => {
             <TopicSelector topic={topic} setTopic={setTopic} />
             <FormatSelector contentType={contentType} setContentType={setContentType} />
             <ToneSelector tone={prefs.tone} setTone={(t) => setPrefs({ tone: t })} />
+            <ContextSelector brandId={context.brandId} campaignId={context.campaignId} onChange={setContext} />
           </div>
 
           <PromptInputArea
