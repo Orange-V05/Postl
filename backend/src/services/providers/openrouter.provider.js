@@ -205,13 +205,16 @@ export function createOpenRouterProvider(models = []) {
       const selectedModel = model || configuredFreeModels[0];
       await verifyOpenRouterFreeModel(selectedModel, { timeoutMs });
       const started = Date.now();
+      const send = (withJsonMode) => fetchWithTimeout(`${OPENROUTER_API_BASE}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': env.OPENROUTER_HTTP_REFERER, 'X-Title': env.OPENROUTER_APP_TITLE },
+        body: JSON.stringify({ model: selectedModel, temperature, max_tokens: env.MAX_OUTPUT_TOKENS, ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}), messages: [{ role: 'user', content: String(prompt).slice(0, env.MAX_PROMPT_LENGTH) }] }),
+      }, timeoutMs);
       let response;
       try {
-        response = await fetchWithTimeout(`${OPENROUTER_API_BASE}/chat/completions`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': env.OPENROUTER_HTTP_REFERER, 'X-Title': env.OPENROUTER_APP_TITLE },
-          body: JSON.stringify({ model: selectedModel, temperature, max_tokens: env.MAX_OUTPUT_TOKENS, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: String(prompt).slice(0, env.MAX_PROMPT_LENGTH) }] }),
-        }, timeoutMs);
+        response = await send(true);
+        // Some free models reject JSON mode; the prompt already asks for JSON, so retry once without it.
+        if (response.status === 400) response = await send(false);
       } catch (err) { throw classifyFetchError(err, 'openrouter'); }
       if (!response.ok) throw classifyHttpError('openrouter', response.status, await response.text().catch(() => ''));
       const data = await response.json().catch(() => null);

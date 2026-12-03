@@ -24,8 +24,15 @@ const schema = Joi.object({
   FIREBASE_CLIENT_EMAIL: Joi.string().allow('').default(''),
   FIREBASE_PRIVATE_KEY: Joi.string().allow('').default(''),
   FIREBASE_FIRESTORE_DATABASE_ID: Joi.string().trim().default('(default)'),
-  AI_PRIMARY_PROVIDER: Joi.string().valid('ollama', 'openrouter', 'huggingface').allow('').default(''),
+  AI_PRIMARY_PROVIDER: Joi.string().valid('pollinations', 'ollama', 'openrouter', 'huggingface').allow('').default(''),
   AI_FALLBACK_PROVIDERS: Joi.string().allow('').default(''),
+  POLLINATIONS_URL: Joi.string().uri({ scheme: ['http', 'https'] }).default('https://text.pollinations.ai/openai'),
+  POLLINATIONS_MODELS: Joi.string().allow('').default('openai,openai-fast,mistral'),
+  POLLINATIONS_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true),
+  POLLINATIONS_TOKEN: Joi.string().allow('').default(''),
+  POLLINATIONS_COOLDOWN_MS: Joi.number().integer().min(0).default(46000),
+  POLLINATIONS_TOKEN_COOLDOWN_MS: Joi.number().integer().min(0).default(0),
+  POLLINATIONS_MAX_WAIT_MS: Joi.number().integer().min(0).default(100000),
   OLLAMA_URL: Joi.string().uri({ scheme: ['http', 'https'] }).default('http://localhost:11434'),
   OLLAMA_MODEL: Joi.string().default('gemma-4:e2b'),
   OPENROUTER_API_KEY: Joi.string().allow('').default(''),
@@ -63,7 +70,9 @@ if (value.NODE_ENV === 'production' && origins.length === 0) {
 }
 
 const fallbackProviders = value.AI_FALLBACK_PROVIDERS.split(',').map((p) => p.trim()).filter(Boolean);
-const aiPrimaryProvider = value.AI_PRIMARY_PROVIDER || (value.NODE_ENV === 'production' ? 'openrouter' : 'ollama');
+const aiPrimaryProvider = value.AI_PRIMARY_PROVIDER || 'pollinations';
+// The keyless free provider always stays in the chain so generation never dead-ends on a missing key.
+if (value.POLLINATIONS_ENABLED && aiPrimaryProvider !== 'pollinations' && !fallbackProviders.includes('pollinations')) fallbackProviders.push('pollinations');
 if (value.NODE_ENV === 'production' && value.ALLOW_PAID_AI_MODELS) {
   throw new Error('ALLOW_PAID_AI_MODELS must remain false in production.');
 }

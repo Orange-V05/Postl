@@ -21,12 +21,11 @@ export async function generateContent({ request, user, requestId }) {
   const providerNames = prioritizeProviderChain(selected.provider.name);
   const selectedModel = selected.model;
   const variantsToCreate = VARIANT_STRATEGIES.slice(0, request.variants);
-  const variants = [];
-
-  for (const strategy of variantsToCreate) {
-    const variant = await generateVariant({ request, user, requestId, strategy, providerNames, selectedModel });
-    variants.push(variant);
-  }
+  // Variants are independent; the free provider queues them itself, so ask for all at once
+  // and keep whichever succeed instead of failing the whole request on one bad variant.
+  const settled = await Promise.allSettled(variantsToCreate.map((strategy) => generateVariant({ request, user, requestId, strategy, providerNames, selectedModel })));
+  const variants = settled.filter((item) => item.status === 'fulfilled').map((item) => item.value);
+  if (!variants.length) throw settled[0].reason;
 
   return { requestId, variants, briefAnalysis, benchmarkTiming: benchmarkTiming(request, user?.timezone || 'UTC') };
 }
@@ -38,6 +37,7 @@ function prioritizeProviderChain(preferredName) {
 
 async function generateVariant({ request, user, requestId, strategy, providerNames, selectedModel }) {
   let lastError;
+  let rateLimitError;
   for (const providerName of providerNames) {
     const provider = getProvider(providerName);
     if (!provider?.enabled) continue;
@@ -76,14 +76,22 @@ async function generateVariant({ request, user, requestId, strategy, providerNam
         return variant;
       } catch (err) {
         lastError = err;
+        if (err?.code === 'provider_rate_limited' && !rateLimitError) rateLimitError = err;
         if (!(err instanceof ProviderError) || err.retryable === false) break;
       }
     }
   }
 
-  const code = providerNames.includes('openrouter') ? 'free_models_temporarily_unavailable' : (lastError?.code || 'generation_failed');
-  const message = providerNames.includes('openrouter')
-    ? 'The free AI service is temporarily unavailable. Please try again later.'
-    : (lastError?.message || 'All configured AI providers failed.');
-  throw new ApiError(code, message, 503, true, { provider: lastError?.provider, status: lastError?.status });
+  // A rate limit on the free tier is the useful story; a later fallback's network error is not.
+  if (rateLimitError) {
+    throw new ApiError('ai_busy', rateLimitError.message, 503, true, { provider: rateLimitError.details?.provider || null, retryAfterMs: rateLimitError.details?.retryAfterMs || null, tried: providerNames });
+  }
+  const timedOut = lastError?.code === 'provider_timeout';
+  throw new ApiError(
+    timedOut ? 'ai_timeout' : 'ai_unavailable',
+    timedOut ? 'The AI took too long to answer. Try again, or shorten the brief.' : 'Every AI provider failed for this request. Try again in a minute.',
+    503,
+    true,
+    { provider: lastError?.details?.provider || null, providerCode: lastError?.code || null, tried: providerNames },
+  );
 }

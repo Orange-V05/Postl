@@ -14,7 +14,23 @@ const openRouterModelCandidates = env.ALLOW_PAID_AI_MODELS
   ? []
   : openRouterConfiguredFreeModels;
 
+const pollinationsModels = (env.POLLINATIONS_MODELS || '')
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean);
+
 const defaults = [
+  {
+    id: 'free-cloud',
+    label: 'Free Cloud',
+    provider: 'pollinations',
+    providerModel: pollinationsModels[0],
+    providerModels: pollinationsModels,
+    capabilities: ['generation', 'repurpose', 'structured-json'],
+    local: false,
+    enabled: Boolean(env.POLLINATIONS_ENABLED && pollinationsModels.length),
+    privacy: 'cloud',
+  },
   {
     id: 'balanced-cloud',
     label: 'Balanced Cloud',

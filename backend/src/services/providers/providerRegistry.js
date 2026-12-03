@@ -2,9 +2,11 @@ import { env } from '../../config/env.js';
 import { createOllamaProvider } from './ollama.provider.js';
 import { createOpenRouterProvider } from './openrouter.provider.js';
 import { createHuggingFaceProvider } from './huggingface.provider.js';
+import { createPollinationsProvider } from './pollinations.provider.js';
 import { getEnabledModelsForProvider, getModelById, getModelCatalog } from './modelRegistry.js';
 
 const providers = {
+  pollinations: createPollinationsProvider(getEnabledModelsForProvider('pollinations')),
   ollama: createOllamaProvider(getEnabledModelsForProvider('ollama')),
   openrouter: createOpenRouterProvider(getEnabledModelsForProvider('openrouter')),
   huggingface: createHuggingFaceProvider(getEnabledModelsForProvider('huggingface')),

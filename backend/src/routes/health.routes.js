@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getFirebaseAdminState } from '../config/firebaseAdmin.js';
 import { cacheStats } from '../services/cache/cache.service.js';
-import { getProvider, getProviderStatus } from '../services/providers/providerRegistry.js';
+import { getProvider, getProviderChain, getProviderStatus } from '../services/providers/providerRegistry.js';
 
 const router = Router();
 
@@ -11,6 +11,7 @@ router.get('/health', (_req, res) => {
       status: 'ok',
       version: '4.1',
       engine: 'POSTL Core',
+      aiProviders: getProviderChain(),
       requestJson: true,
       openRouterKeyPresent: getProvider('openrouter')?.validateConfig().includes('OPENROUTER_API_KEY is required') === false,
       cache: cacheStats(),
@@ -25,7 +26,19 @@ router.get('/ready', async (_req, res) => {
   const openrouter = getProvider('openrouter');
   const openrouterHealth = openrouter ? await openrouter.health() : { ok: false, code: 'openrouter_provider_missing' };
   const openrouterReady = Boolean(openrouterHealth.ok);
-  const ready = firebase.initialized && openrouterReady;
+  // Any working provider in the chain is enough to serve generation.
+  const aiChecks = await Promise.all(getProviderChain().map(async (name) => {
+    const provider = getProvider(name);
+    if (!provider?.enabled) return { name, ok: false, code: 'disabled' };
+    try {
+      const h = name === 'openrouter' ? openrouterHealth : await provider.health();
+      return { name, ok: Boolean(h.ok), code: h.code || (h.ok ? 'ok' : 'unhealthy') };
+    } catch (err) {
+      return { name, ok: false, code: err.code || 'health_check_failed' };
+    }
+  }));
+  const aiReady = aiChecks.some((check) => check.ok);
+  const ready = firebase.initialized && aiReady;
   res.status(ready ? 200 : 503).json({
     data: {
       status: ready ? 'ready' : 'not_ready',
@@ -34,6 +47,7 @@ router.get('/ready', async (_req, res) => {
         code: firebase.initialized ? 'ok' : (firebase.unavailableReason || 'firebase_admin_not_configured'),
         projectId: firebase.projectId || null,
       },
+      ai: { ready: aiReady, providers: aiChecks },
       openRouter: {
         ready: openrouterReady,
         code: openrouterHealth.code,
