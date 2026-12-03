@@ -1,0 +1,96 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import RepurposeStudio from './RepurposeStudio';
+import { AuthContext } from '../context/AuthContext';
+
+vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({ collection: vi.fn(() => 'posts'), addDoc: vi.fn(async () => ({ id: 'saved' })), serverTimestamp: vi.fn(() => 'now') }));
+vi.mock('../api/client', () => ({
+  repurposeContent: vi.fn(),
+  describeApiError: vi.fn(() => 'mock error'),
+}));
+vi.mock('../store/useStore', () => ({
+  useStore: () => ({ prefs: { selectedModel: 'free-cloud', tone: 'professional' }, incrementUsage: vi.fn() }),
+}));
+
+const SOURCE = 'Our roastery now ships single-origin beans every Wednesday to every city.';
+
+const asset = (output: string, score: number | null) => ({
+  output, content: `Draft for ${output}.`,
+  ...(score === null ? {} : { analysis: { score, label: 'x' } }),
+});
+
+async function renderAndRepurpose(assets: Array<Record<string, unknown>>, objectiveLabel?: string) {
+  const client = await import('../api/client');
+  const repurpose = vi.mocked(client.repurposeContent);
+  repurpose.mockReset();
+  repurpose.mockResolvedValue({ requestId: 'r', assets, failed: [] } as any);
+  render(
+    <AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}>
+      <RepurposeStudio />
+    </AuthContext.Provider>,
+  );
+  fireEvent.change(screen.getByPlaceholderText(/Paste your blog post/), { target: { value: SOURCE } });
+  if (objectiveLabel) {
+    const option = screen.getByRole('option', { name: objectiveLabel }) as HTMLOptionElement;
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: option.value } });
+  }
+  fireEvent.click(screen.getByText('Repurpose content'));
+  await waitFor(() => expect(repurpose).toHaveBeenCalled());
+  if (assets.length) await screen.findByText(`Draft for ${assets[0].output}.`);
+  return repurpose;
+}
+
+describe('RepurposeStudio Platform Fit', () => {
+  beforeEach(async () => {
+    const { addDoc } = await import('firebase/firestore');
+    vi.mocked(addDoc).mockClear();
+  });
+
+  it('labels each card, explains the score once and saves platformFitScore', async () => {
+    await renderAndRepurpose([asset('linkedin-single', 85), asset('twitter-single', 40)]);
+    expect(screen.getByText('Platform Fit 85')).toBeInTheDocument();
+    expect(screen.getByText('Platform Fit 40')).toBeInTheDocument();
+    expect(screen.getByText('Strong fit')).toBeInTheDocument();
+    expect(screen.getByText('Needs work')).toBeInTheDocument();
+    expect(screen.getByText(/^Platform Fit 85 of 100\..*Not a prediction of reach or engagement/)).toHaveClass('sr-only');
+    // The explanation is on screen (not only in a tooltip or for screen readers), once.
+    const visible = screen.getAllByText(/Checks length, opening line, readability/).filter((el) => !el.classList.contains('sr-only'));
+    expect(visible).toHaveLength(1);
+
+    const { addDoc } = await import('firebase/firestore');
+    fireEvent.click(screen.getAllByTitle('Save to library')[0]);
+    await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(addDoc).mock.calls[0][1] as Record<string, unknown>;
+    expect(saved).toMatchObject({ platformFitScore: 85, content: 'Draft for linkedin-single.', platform: 'linkedin', category: 'single', tone: 'professional', repurposedFrom: 'notes', status: 'draft', userId: 'u1' });
+    expect(saved).not.toHaveProperty('engagementScore');
+  });
+
+  it('saves platformFitScore: null when the asset has no analysis', async () => {
+    await renderAndRepurpose([asset('linkedin-single', null)]);
+    expect(screen.queryByTestId('platform-fit-badge')).not.toBeInTheDocument();
+    const { addDoc } = await import('firebase/firestore');
+    fireEvent.click(screen.getByTitle('Save to library'));
+    await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(addDoc).mock.calls[0][1] as Record<string, unknown>;
+    expect(saved.platformFitScore).toBeNull();
+    expect(saved).not.toHaveProperty('engagementScore');
+  });
+
+  it.each([[80, 'text-success'], [79, 'text-warm'], [60, 'text-warm'], [59, 'text-danger']])('colours %i with %s', async (score, cls) => {
+    await renderAndRepurpose([asset('linkedin-single', score)]);
+    expect(screen.getByTestId('platform-fit-badge')).toHaveClass(cls);
+  });
+
+  it.each([['Generate Leads', 'lead-generation'], ['Build Awareness', 'awareness']])('"%s" sends objective %s', async (label, id) => {
+    const repurpose = await renderAndRepurpose([asset('linkedin-single', 70)], label);
+    expect(repurpose.mock.calls[0][1]).toMatchObject({ objective: id });
+  });
+
+  it('never says "engagement score"; engagement appears only in the disclaimer and the objective option', async () => {
+    await renderAndRepurpose([asset('linkedin-single', 85), asset('twitter-single', 40)]);
+    const text = document.body.textContent || '';
+    expect(text).not.toMatch(/engagement score/i);
+    const rest = text.replaceAll('Not a prediction of reach or engagement', '').replaceAll('Drive engagement', '');
+    expect(rest).not.toMatch(/engagement/i);
+  });
+});

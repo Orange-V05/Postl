@@ -6,6 +6,8 @@ import {
   startAfter, limit, QueryDocumentSnapshot, DocumentData
 } from 'firebase/firestore';
 import { AuthContext } from '../context/AuthContext';
+import { storedPlatformFit } from '../lib/platformFit';
+import PlatformFitBadge from './PlatformFitBadge';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaHistory, FaCopy, FaClock, FaCheck, FaSearch, FaFilter,
@@ -24,7 +26,10 @@ interface Post {
   timestamp: any;
   imagePrompt?: string;
   tone?: string;
-  engagementScore?: number;
+  /** Platform Fit Score, written by the studio and by new Repurpose saves. */
+  platformFitScore?: number | null;
+  /** The same score under its old name, on posts Repurpose saved before; read only, never written. */
+  engagementScore?: number | null;
   favorite?: boolean;
   status?: PostStatus;
 }
@@ -107,7 +112,13 @@ const PostHistory: React.FC = () => {
     switch (sortKey) {
       case 'timestamp_asc': return [...list].sort((a, b) => (a.timestamp?.seconds || 0) - (b.timestamp?.seconds || 0));
       case 'platform': return [...list].sort((a, b) => (a.platform || '').localeCompare(b.platform || ''));
-      case 'score': return [...list].sort((a, b) => (b.engagementScore || 0) - (a.engagementScore || 0));
+      // Highest first; posts with no score go after every scored post, including a real 0.
+      case 'score': return [...list].sort((a, b) => {
+        const sa = storedPlatformFit(a);
+        const sb = storedPlatformFit(b);
+        if (sa === null || sb === null) return (sa === null ? 1 : 0) - (sb === null ? 1 : 0);
+        return sb - sa;
+      });
       default: return [...list].sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
     }
   };
@@ -258,7 +269,7 @@ const PostHistory: React.FC = () => {
                     { key: 'timestamp_desc', label: 'Newest first' },
                     { key: 'timestamp_asc', label: 'Oldest first' },
                     { key: 'platform', label: 'By platform' },
-                    { key: 'score', label: 'By engagement score' },
+                    { key: 'score', label: 'By Platform Fit' },
                   ].map(({ key, label }) => (
                     <button
                       key={key}
@@ -419,6 +430,7 @@ const PostHistory: React.FC = () => {
               const isSelected = selected.has(post.id);
               const postStatus = (post.status || 'draft') as PostStatus;
               const sc = statusConfig[postStatus];
+              const fitScore = storedPlatformFit(post);
               return (
                 <motion.div
                   key={post.id}
@@ -461,7 +473,7 @@ const PostHistory: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      {/* Favorite + engagement */}
+                      {/* Favorite + Platform Fit */}
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => toggleFavorite(post)}
@@ -469,15 +481,7 @@ const PostHistory: React.FC = () => {
                         >
                           <FaStar size={12} />
                         </button>
-                        {post.engagementScore && (
-                          <span className={`text-xs font-mono font-medium px-2 py-0.5 rounded-md ${
-                            post.engagementScore >= 75 ? 'text-success bg-success/10' :
-                            post.engagementScore >= 50 ? 'text-warm bg-warm/10' :
-                            'text-danger bg-danger/10'
-                          }`}>
-                            {post.engagementScore}
-                          </span>
-                        )}
+                        {fitScore !== null && <PlatformFitBadge score={fitScore} />}
                       </div>
                     </div>
 

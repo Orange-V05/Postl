@@ -5,6 +5,8 @@ import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
 import { repurposeContent, describeApiError, RepurposeAsset } from '../api/client';
+import { PLATFORM_FIT_EXPLANATION, platformFitLabel, platformFitTone, type PlatformFitTone } from '../lib/platformFit';
+import PlatformFitBadge from './PlatformFitBadge';
 import {
   FaSyncAlt, FaCheck, FaRegCopy, FaSpinner, FaChevronDown,
   FaHashtag, FaLightbulb, FaLayerGroup, FaSave, FaExclamationTriangle
@@ -34,8 +36,9 @@ const targetPlatforms = [
 const objectiveOptions = [
   { value: 'engagement',    label: 'Drive engagement' },
   { value: 'education',     label: 'Educate Audience' },
-  { value: 'lead_gen',      label: 'Generate Leads' },
-  { value: 'brand_awareness', label: 'Build Awareness' },
+  // Ids must match OBJECTIVES in backend/src/services/generation/contentDefinitions.js.
+  { value: 'lead-generation', label: 'Generate Leads' },
+  { value: 'awareness',     label: 'Build Awareness' },
   { value: 'conversion',    label: 'Convert Prospects' },
 ];
 
@@ -46,6 +49,8 @@ const toneOptions = [
 
 /* ─── Platform colour chip for result cards ────────────────────────────────── */
 const platformMeta = Object.fromEntries(targetPlatforms.map(p => [p.value, p]));
+
+const toneText: Record<PlatformFitTone, string> = { success: 'text-success', warm: 'text-warm', danger: 'text-danger' };
 
 /* ─── Result Card ──────────────────────────────────────────────────────────── */
 interface AssetCardProps {
@@ -86,14 +91,11 @@ const AssetCard: React.FC<AssetCardProps> = ({ asset, onSave, saving, saved }) =
                 <p className="text-xs font-medium text-[var(--muted-color)]">Repurposed for</p>
                 <p className="text-sm font-medium text-[var(--text-color)]">{meta?.label || asset.output}</p>
               </div>
-              {score !== undefined && (
-                <span className={`ml-2 px-2 py-0.5 rounded-lg text-xs font-mono font-medium ${
-                  score >= 75 ? 'text-success bg-success/10 border border-success/20' :
-                  score >= 50 ? 'text-warm bg-warm/10 border border-warm/20' :
-                  'text-danger bg-danger/10 border border-danger/20'
-                }`}>
-                  {score}
-                </span>
+              {typeof score === 'number' && (
+                <div className="ml-2 flex items-center gap-1.5">
+                  <PlatformFitBadge score={score} bordered />
+                  <span className={`text-xs font-medium ${toneText[platformFitTone(score)]}`}>{platformFitLabel(score)}</span>
+                </div>
               )}
             </div>
             <div className="flex items-center gap-1.5">
@@ -260,7 +262,7 @@ const RepurposeStudio: React.FC = () => {
         platform: platform === 'x' ? 'twitter' : platform,
         category: asset.output.split('-')[1] || 'single',
         tone,
-        engagementScore: asset.analysis?.score ?? null,
+        platformFitScore: asset.analysis?.score ?? null,
         repurposedFrom: sourceType,
         timestamp: serverTimestamp(),
         status: 'draft',
@@ -479,6 +481,11 @@ const RepurposeStudio: React.FC = () => {
                 Save All to Library
               </button>
             </div>
+
+            <p className="text-xs text-[var(--muted-color)] leading-relaxed">
+              <span className="font-medium text-[var(--text-color)]">Platform Fit: </span>
+              {PLATFORM_FIT_EXPLANATION}
+            </p>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {results.map(asset => (

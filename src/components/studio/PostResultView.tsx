@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaDownload } from 'react-icons/fa';
 import type { VoiceMatch } from '../../api/client';
 import VoiceMatchPanel from './VoiceMatchPanel';
+import { PLATFORM_FIT_EXPLANATION, platformFitLabel, platformFitTone, type PlatformFitTone } from '../../lib/platformFit';
 
 export interface PlatformFit {
   score: number;
@@ -118,15 +119,15 @@ const useTypewriter = (text: string, speed: number = 12) => {
 
 /* ─── Platform Fit Score Ring ─────────────────────────────────────────────── */
 // Always shown: says what the score checks (strategy.service.js scorePlatformFit), in plain words.
-const PLATFORM_FIT_EXPLANATION = 'Checks length, opening line, readability, call to action, tone and fit with your goal. Not a prediction of reach or engagement.';
+// The sentence, thresholds and labels live in src/lib/platformFit.ts, shared with History and Repurpose.
+const toneColor: Record<PlatformFitTone, string> = { success: 'var(--success)', warm: 'var(--accent-warm)', danger: 'var(--danger)' };
 
-// Same thresholds as the backend's labels (strategy.service.js).
 const PlatformFitScore: React.FC<{ fit: PlatformFit }> = ({ fit }) => {
   const { score } = fit;
   const circumference = 2 * Math.PI * 45;
   const offset = circumference - (score / 100) * circumference;
-  const color = score >= 80 ? 'var(--success)' : score >= 60 ? 'var(--accent-warm)' : 'var(--danger)';
-  const label = score >= 80 ? 'Strong fit' : score >= 60 ? 'Usable' : 'Needs work';
+  const color = toneColor[platformFitTone(score)];
+  const label = platformFitLabel(score);
 
   return (
     <div role="region" aria-label="Platform Fit" className="flex items-center gap-4">
