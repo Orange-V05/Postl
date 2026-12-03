@@ -132,11 +132,25 @@ export interface RepurposeResponse {
   requestId: string;
   assets: RepurposeAsset[];
   failed?: Array<{ output: string; code: string; message: string }>;
-  message?: string;
 }
 
 export function repurposeContent(token: string | null, body: Record<string, unknown>, timeoutMs = 240000) {
   return apiRequest<RepurposeResponse>('/repurpose', { method: 'POST', token, timeoutMs, body: JSON.stringify(body) });
+}
+
+export function isQuotaExceeded(err: unknown): err is ApiClientError {
+  return err instanceof ApiClientError && err.code === 'quota_exceeded';
+}
+
+/** HTTP 429 from /generate or /repurpose: say how many runs the plan allows and when it resets. */
+function describeQuotaExceeded(err: ApiClientError) {
+  const details = (err.details || {}) as { limit?: number };
+  const limitText = typeof details.limit === 'number' && details.limit > 0 ? ` (${details.limit} per day)` : '';
+  const seconds = err.retryAfterSeconds;
+  let reset = 'tomorrow';
+  if (seconds && seconds < 3600) reset = `in ${Math.max(1, Math.ceil(seconds / 60))} min`;
+  else if (seconds && seconds < 86400) reset = `in about ${Math.ceil(seconds / 3600)} h`;
+  return `You've used today's quota${limitText}. It resets ${reset} (midnight UTC).`;
 }
 
 export function describeApiError(err: unknown, fallback = 'POSTL could not reach the backend. Check that the API server is running.') {
@@ -151,7 +165,7 @@ export function describeApiError(err: unknown, fallback = 'POSTL could not reach
     case 'ai_busy':
       return err.message || 'The free AI engine allows one reply about every 45 seconds. Try again shortly.';
     case 'quota_exceeded':
-      return 'Your daily quota is full. Try again tomorrow.';
+      return describeQuotaExceeded(err);
     case 'network_unavailable':
       return fallback;
     case 'auth_missing_token':

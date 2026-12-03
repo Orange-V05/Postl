@@ -230,18 +230,15 @@ const RepurposeStudio: React.FC = () => {
         modelId: prefs?.selectedModel || 'free-cloud',
       });
 
-      if (data.message && data.assets.length === 0) {
-        setError(data.message);
-      } else {
-        setResults(data.assets);
-        if (data.failed?.length) {
-          setError(`${data.failed.length} of ${data.failed.length + data.assets.length} outputs were skipped. ${data.failed[0].message}`);
-        }
-        data.assets.forEach((asset) => {
-          const [assetPlatform] = asset.output.split('-');
-          store?.incrementUsage?.(assetPlatform === 'x' ? 'twitter' : assetPlatform, tone);
-        });
+      // A full quota now arrives as HTTP 429 and lands in the catch below.
+      setResults(data.assets);
+      if (data.failed?.length) {
+        setError(`${data.failed.length} of ${data.failed.length + data.assets.length} outputs were skipped. ${data.failed[0].message}`);
       }
+      data.assets.forEach((asset) => {
+        const [assetPlatform] = asset.output.split('-');
+        store?.incrementUsage?.(assetPlatform === 'x' ? 'twitter' : assetPlatform, tone);
+      });
     } catch (err: any) {
       if (import.meta.env.DEV) console.error('[Repurpose Error]', err);
       setError(describeApiError(err));

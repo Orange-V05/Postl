@@ -5,7 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { generatePost, describeApiError, sendFeedback, GenerationVariant } from '../api/client';
+import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, GenerationVariant } from '../api/client';
 
 // Sub-components
 import ModelSelector from './studio/ModelSelector';
@@ -224,7 +224,7 @@ const GeneratePost: React.FC = () => {
 
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[AI Generation Error]", error);
-      setResult(`AI Engine Error: ${describeApiError(error)}`);
+      setResult(isQuotaExceeded(error) ? describeApiError(error) : `AI Engine Error: ${describeApiError(error)}`);
     } finally {
       setLoading(false);
     }
@@ -271,7 +271,7 @@ const GeneratePost: React.FC = () => {
       }
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[Variants Error]:", error);
-      setResult(`AI Engine Error: ${describeApiError(error)}`);
+      setResult(isQuotaExceeded(error) ? describeApiError(error) : `AI Engine Error: ${describeApiError(error)}`);
     } finally {
       setLoading(false);
     }
