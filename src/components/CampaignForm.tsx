@@ -6,6 +6,7 @@ import {
 import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
+import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaBullseye, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -125,7 +126,7 @@ export default function CampaignForm() {
   const cycleStatus = async (campaign: Campaign, newStatus: CampaignStatus) => {
     if (!db || !campaign.id) return;
     try {
-      await updateDoc(doc(db, 'campaigns', campaign.id), { status: newStatus, updatedAt: serverTimestamp() });
+      await withFirestoreTimeout(updateDoc(doc(db, 'campaigns', campaign.id), { status: newStatus, updatedAt: serverTimestamp() }));
       setCampaigns(cs => cs.map(c => c.id === campaign.id ? { ...c, status: newStatus } : c));
     } catch (err) {
       console.error('Status update failed:', err);
@@ -164,17 +165,17 @@ export default function CampaignForm() {
       };
 
       if (selected?.id) {
-        await updateDoc(doc(db, 'campaigns', selected.id), payload);
+        await withFirestoreTimeout(updateDoc(doc(db, 'campaigns', selected.id), payload));
         setStatus({ type: 'success', message: `"${form.name}" updated.` });
       } else {
-        await addDoc(collection(db, 'campaigns'), { ...payload, createdAt: serverTimestamp() });
+        await withFirestoreTimeout(addDoc(collection(db, 'campaigns'), { ...payload, createdAt: serverTimestamp() }));
         setStatus({ type: 'success', message: `"${form.name}" created as draft.` });
       }
       await fetchCampaigns();
       cancel();
     } catch (err) {
       console.error('Campaign save failed:', err);
-      setStatus({ type: 'error', message: 'Failed to save. Please try again.' });
+      setStatus({ type: 'error', message: describeSaveError(err) });
     } finally {
       setSaving(false);
     }
@@ -184,7 +185,7 @@ export default function CampaignForm() {
     if (!db) return;
     setDeletingId(id);
     try {
-      await deleteDoc(doc(db, 'campaigns', id));
+      await withFirestoreTimeout(deleteDoc(doc(db, 'campaigns', id)));
       setCampaigns(cs => cs.filter(c => c.id !== id));
       if (selected?.id === id) cancel();
     } catch (err) {

@@ -6,6 +6,7 @@ import {
 import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
+import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaFingerprint, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -135,17 +136,17 @@ export default function BrandVoiceForm() {
       };
 
       if (selected?.id) {
-        await updateDoc(doc(db, 'brands', selected.id), payload);
+        await withFirestoreTimeout(updateDoc(doc(db, 'brands', selected.id), payload));
         setStatus({ type: 'success', message: `"${form.brandName}" updated.` });
       } else {
-        await addDoc(collection(db, 'brands'), { ...payload, createdAt: serverTimestamp() });
+        await withFirestoreTimeout(addDoc(collection(db, 'brands'), { ...payload, createdAt: serverTimestamp() }));
         setStatus({ type: 'success', message: `"${form.brandName}" profile created.` });
       }
       await fetchProfiles();
       cancel();
     } catch (err) {
       console.error('Brand save failed:', err);
-      setStatus({ type: 'error', message: 'Failed to save. Please try again.' });
+      setStatus({ type: 'error', message: describeSaveError(err) });
     } finally {
       setSaving(false);
     }
@@ -155,7 +156,7 @@ export default function BrandVoiceForm() {
     if (!db) return;
     setDeletingId(id);
     try {
-      await deleteDoc(doc(db, 'brands', id));
+      await withFirestoreTimeout(deleteDoc(doc(db, 'brands', id)));
       setProfiles(ps => ps.filter(p => p.id !== id));
       if (selected?.id === id) cancel();
     } catch (err) {
