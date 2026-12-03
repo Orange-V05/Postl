@@ -112,6 +112,21 @@ export function generatePost(token: string | null, body: Record<string, unknown>
   return apiRequest<GenerationResponse>('/generate-post', { method: 'POST', token, timeoutMs, body: JSON.stringify(body) });
 }
 
+export interface VoiceProfileSummary {
+  sampleCount: number;
+  confidence: 'low' | 'medium' | 'high';
+  signatureWords: string[];
+  version: string;
+}
+
+/** Compiles the brand's writing samples into a voice profile on the server and stores it on the brand. */
+export function compileBrandVoice(token: string | null, brandId: string, timeoutMs = 10000) {
+  return apiRequest<{ brandId: string; voiceProfile: VoiceProfileSummary | null; reason: string | null }>(
+    `/brands/${encodeURIComponent(brandId)}/voice-profile`,
+    { method: 'POST', token, timeoutMs },
+  );
+}
+
 export function getModels() {
   return apiRequest<{ models: Array<{ id: string; label: string; capabilities: string[]; local: boolean; privacy?: string; provider?: string }>; platforms: Record<string, { label: string; formats: string[]; maxChars: number }>; objectives: string[]; tones: string[] }>('/models');
 }

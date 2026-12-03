@@ -7,6 +7,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
 import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
+import { compileBrandVoice } from '../api/client';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaFingerprint, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -24,6 +25,8 @@ interface BrandProfile {
   ctaStyle: string;
   sampleContent: string;
   complianceNotes: string;
+  // Written by the server when the brand is saved; read-only here.
+  voiceProfile?: { sampleCount: number; confidence: string } | null;
 }
 
 const empty: BrandProfile = {
@@ -41,7 +44,7 @@ const fields: { key: keyof BrandProfile; label: string; hint: string; textarea?:
   { key: 'vocabularyAvoid', label: 'Vocabulary to Avoid', hint: 'Off-brand words or phrases to never use' },
   { key: 'ctaStyle', label: 'CTA Style', hint: 'e.g. "Start free", "Join the movement", "Book a demo"' },
   { key: 'complianceNotes', label: 'Compliance Notes', hint: 'Legal / regulatory disclaimers or restrictions' },
-  { key: 'sampleContent', label: 'Sample Content', hint: 'Paste 3–10 representative posts or copy samples', textarea: true },
+  { key: 'sampleContent', label: 'Sample Content', hint: 'Paste 3–10 representative posts, separated by a blank line', textarea: true },
 ];
 
 function analyzeVoice(sample: string) {
@@ -104,6 +107,15 @@ export default function BrandVoiceForm() {
     setStatus(null);
   };
 
+  // The brand is already saved; a missing voice profile only means it is compiled at generation time instead.
+  const compileVoiceProfile = async (brandId: string) => {
+    try {
+      await compileBrandVoice(await auth!.getToken(), brandId);
+    } catch (err) {
+      console.warn('Voice profile compile failed; it will be built when you generate:', err);
+    }
+  };
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!auth?.user || !db) {
@@ -135,13 +147,16 @@ export default function BrandVoiceForm() {
         updatedAt: serverTimestamp(),
       };
 
-      if (selected?.id) {
-        await withFirestoreTimeout(updateDoc(doc(db, 'brands', selected.id), payload));
+      let brandId = selected?.id;
+      if (brandId) {
+        await withFirestoreTimeout(updateDoc(doc(db, 'brands', brandId), payload));
         setStatus({ type: 'success', message: `"${form.brandName}" updated.` });
       } else {
-        await withFirestoreTimeout(addDoc(collection(db, 'brands'), { ...payload, createdAt: serverTimestamp() }));
+        const ref = await withFirestoreTimeout(addDoc(collection(db, 'brands'), { ...payload, createdAt: serverTimestamp() }));
+        brandId = ref.id;
         setStatus({ type: 'success', message: `"${form.brandName}" profile created.` });
       }
+      await compileVoiceProfile(brandId);
       await fetchProfiles();
       cancel();
     } catch (err) {
@@ -228,6 +243,13 @@ export default function BrandVoiceForm() {
                           <p className="text-xs text-[var(--muted-color)] mt-1 line-clamp-1 opacity-80">
                             {profile.audience}
                           </p>
+                        )}
+                        {profile.voiceProfile ? (
+                          <p className="text-xs text-[var(--muted-color)] mt-1">
+                            Voice profile: {profile.voiceProfile.sampleCount} sample{profile.voiceProfile.sampleCount === 1 ? '' : 's'}, {profile.voiceProfile.confidence} confidence
+                          </p>
+                        ) : !profile.sampleContent?.trim() && (
+                          <p className="text-xs text-[var(--muted-color)] mt-1">Add writing samples to get a Voice Match score</p>
                         )}
                       </div>
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
