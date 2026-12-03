@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { configDefaults } from 'vitest/config';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -44,5 +45,7 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     setupFiles: ['./src/setupTests.ts'],
     globals: true,
+    // The voice engine test is a plain Node script: run it with `node backend/scripts/voice-profile.test.mjs`.
+    exclude: [...configDefaults.exclude, 'backend/scripts/voice-profile.test.mjs'],
   },
 }));
