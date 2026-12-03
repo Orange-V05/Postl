@@ -31,8 +31,8 @@ const baseProps = {
 function renderFinished(props: Partial<React.ComponentProps<typeof PostResultView>> = {}) {
   vi.useFakeTimers();
   render(<PostResultView {...baseProps} {...props} />);
-  // 12 ms per character; 10 s covers every draft used here.
-  act(() => { vi.advanceTimersByTime(10_000); });
+  // 12 ms per character; 20 s covers every draft used here (the longest is 1,100 characters).
+  act(() => { vi.advanceTimersByTime(20_000); });
   vi.useRealTimers();
 }
 
@@ -89,10 +89,42 @@ describe('PostResultView Platform Fit and stats', () => {
 
   it('shows one character count, against the platform limit', () => {
     expect(draft349).toHaveLength(349);
-    renderFinished({ ...one({ platformFit: { score: 90, label: 'strong' } }, draft349), platform: 'linkedin' });
+    renderFinished({ ...one({ platformFit: { score: 90, label: 'strong' }, charLimit: { max: 3000, kind: 'platform' } }, draft349), platform: 'linkedin' });
     expect(screen.getAllByText(/\b349 \/ \d+/)).toHaveLength(1);
     expect(screen.getByText('349 / 3000')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('/ 25');
+  });
+});
+
+describe('PostResultView character bar (analysis.charLimit)', () => {
+  it('words a suggested length as a suggestion, not a limit', () => {
+    renderFinished({ ...one({ charLimit: { max: 1000, kind: 'guide' } }, 'x'.repeat(1100)), platform: 'tiktok', category: 'script' });
+    expect(screen.getByText('1100 / 1000')).toBeInTheDocument();
+    expect(screen.getByText('100 characters over the suggested length for TikTok')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/limit/i);
+  });
+
+  it('says "Within the suggested length" when a guide length is met', () => {
+    renderFinished({ ...one({ charLimit: { max: 500, kind: 'guide' } }, 'Short ad.'), platform: 'ad' });
+    expect(screen.getByText('9 / 500')).toBeInTheDocument();
+    expect(screen.getByText('Within the suggested length for Ad Copy')).toBeInTheDocument();
+  });
+
+  it('behaves as before for a platform limit', () => {
+    renderFinished({ ...one({ charLimit: { max: 280, kind: 'platform' } }, draft349), platform: 'twitter' });
+    expect(screen.getByText('349 / 280')).toBeInTheDocument();
+    expect(screen.getByText('69 characters over the Twitter / X limit')).toBeInTheDocument();
+    renderFinished({ ...one({ charLimit: { max: 280, kind: 'platform' } }, 'Short.'), platform: 'twitter' });
+    expect(screen.getByText('Fits Twitter / X')).toBeInTheDocument();
+  });
+
+  it.each(['tiktok', 'ad', 'twitter'])('shows no bar without a charLimit (%s)', (platform) => {
+    renderFinished({ ...one({ platformFit: { score: 70, label: 'usable' } }, draft349), platform });
+    const text = document.body.textContent || '';
+    expect(text).not.toMatch(/\d+ \/ \d+/);
+    expect(text).not.toContain('/ 2200');
+    expect(text).not.toContain('/ 600');
+    expect(text).not.toMatch(/Fits |over the/);
   });
 });
 

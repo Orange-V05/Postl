@@ -88,6 +88,12 @@ export async function apiRequest<T>(path: string, options: RequestInit & { token
   }
 }
 
+/** A character limit from the server: 'platform' is the platform's own limit, 'guide' is POSTL's suggested length. */
+export interface CharLimit {
+  max: number;
+  kind: 'platform' | 'guide';
+}
+
 export interface GenerationVariant {
   id: string;
   label: string;
@@ -99,7 +105,8 @@ export interface GenerationVariant {
   hashtags?: Record<string, string[]> | null;
   rationale?: string;
   strategy?: { framework?: string; audienceIntent?: string; contentGoal?: string };
-  analysis?: { score: number; label: string; maxScore: number; factors: Array<{ key: string; score: number; max: number; explanation: string }>; disclaimer?: string };
+  /** `charLimit` is the limit Platform Fit used; absent on responses cached before spec 003. */
+  analysis?: { score: number; label: string; maxScore: number; factors: Array<{ key: string; score: number; max: number; explanation: string }>; charLimit?: CharLimit; disclaimer?: string };
   /** `local` is true only for a provider that runs on this machine (Ollama). */
   provider?: { name: string; model: string; latencyMs: number; finishReason?: string; usage?: unknown; local?: boolean };
   /** Present only when the draft was generated with a brand that has writing samples. */

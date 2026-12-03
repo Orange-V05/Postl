@@ -1,13 +1,16 @@
-import { PLATFORMS } from './contentDefinitions.js';
+import { PLATFORMS, charLimitFor } from './contentDefinitions.js';
 
 export function scorePlatformFit(content, request) {
   const platform = PLATFORMS[request.platform] || PLATFORMS.twitter;
+  // The same limit the prompt asked for; returned so the result view's character bar uses it too.
+  const charLimit = charLimitFor(request.platform, request.contentType);
   const text = content || '';
   const factors = [];
   const firstLine = text.split('\n').find(Boolean) || '';
 
-  const lengthScore = text.length <= platform.maxChars ? 25 : Math.max(0, 25 - Math.ceil((text.length - platform.maxChars) / 50));
-  factors.push({ key: 'length', score: lengthScore, max: 25, explanation: `Content length is ${text.length}/${platform.maxChars} characters for ${platform.label}.` });
+  const lengthScore = text.length <= charLimit.max ? 25 : Math.max(0, 25 - Math.ceil((text.length - charLimit.max) / 50));
+  const limitWords = charLimit.kind === 'platform' ? `the ${platform.label} limit` : `the suggested length for ${platform.label}`;
+  factors.push({ key: 'length', score: lengthScore, max: 25, explanation: `${text.length} characters; ${limitWords} is ${charLimit.max}.` });
 
   const hookScore = firstLine.length > 0 && firstLine.length <= 120 ? 20 : 8;
   factors.push({ key: 'hook', score: hookScore, max: 20, explanation: hookScore === 20 ? 'The opening line is concise enough to act as a hook.' : 'The opening line may be too long or unclear.' });
@@ -26,7 +29,7 @@ export function scorePlatformFit(content, request) {
 
   const score = factors.reduce((sum, f) => sum + f.score, 0);
   const label = score >= 80 ? 'strong' : score >= 60 ? 'usable' : 'needs-work';
-  return { score, label, maxScore: 100, factors, disclaimer: 'This is a heuristic Platform Fit Score, not a prediction of reach or engagement.' };
+  return { score, label, maxScore: 100, factors, charLimit, disclaimer: 'This is a heuristic Platform Fit Score, not a prediction of reach or engagement.' };
 }
 
 function objectiveSignal(text, objective) {

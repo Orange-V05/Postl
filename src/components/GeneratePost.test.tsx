@@ -10,6 +10,7 @@ vi.mock('../api/client', () => ({
   generatePost: vi.fn(),
   isQuotaExceeded: vi.fn(() => false),
   describeApiError: vi.fn(() => 'mock error'),
+  sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
   ApiClientError: class ApiClientError extends Error {},
 }));
 vi.mock('../store/useStore', () => ({
@@ -113,5 +114,40 @@ describe('GeneratePost "Generate 3 variants"', () => {
     expect(screen.getByTestId('time-chip')).toHaveTextContent('118.0s');
     expect(screen.getByTestId('time-chip')).toHaveAttribute('title', 'Time from pressing the button to the result');
     expect(document.body.textContent).not.toContain('22.9s');
+  });
+
+  it('passes the server\'s analysis.charLimit to the character bar', async () => {
+    const generatePost = await setup();
+    // The first draft's analysis has no charLimit, so no bar (the prompt box has its own "N / 500" counter).
+    expect(screen.queryByText(/^\d+ \/ (?!500$)\d+$/)).not.toBeInTheDocument();
+    generatePost.mockResolvedValueOnce({ requestId: 'r2', variants: [variant('story', 'Personal Story / Emotional', 'A story draft.', { analysis: { score: 70, label: 'usable', maxScore: 100, factors: [], charLimit: { max: 1000, kind: 'guide' } } })], failedVariants: [], briefAnalysis: brief, benchmarkTiming: timing });
+    fireEvent.click(screen.getByText('Generate 3 variants'));
+    await screen.findByText('Variant 1 of 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Show variant 2' }));
+    expect(await screen.findByText('14 / 1000', {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it('keeps describing the draft after the platform control changes', async () => {
+    const generatePost = await setup();
+    // The setup draft was generated for the default platform, Twitter / X.
+    fireEvent.click(screen.getByRole('button', { name: /LinkedIn/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'A different idea typed afterwards' } });
+
+    // Feedback is filed against the draft's platform, format and brief.
+    const { sendFeedback } = await import('../api/client');
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(sendFeedback).toHaveBeenCalled());
+    expect(vi.mocked(sendFeedback).mock.calls[0][1].message).toBe('[twitter/single] Announce our new Colombian single-origin');
+    // The result header's platform chip (the platform picker has its own, differently styled, labels).
+    expect(screen.getByText('Twitter / X', { selector: 'span.rounded-md' })).toBeInTheDocument();
+    expect(screen.queryByText('LinkedIn', { selector: 'span.rounded-md' })).not.toBeInTheDocument();
+
+    generatePost.mockResolvedValueOnce({ requestId: 'r2', variants: [variant('story', 'Personal Story / Emotional', 'A story draft.', { analysis: { score: 70, label: 'usable', maxScore: 100, factors: [], charLimit: { max: 280, kind: 'platform' } } })], failedVariants: [], briefAnalysis: brief, benchmarkTiming: timing });
+    fireEvent.click(screen.getByText('Generate 3 variants'));
+    await screen.findByText('Variant 1 of 2');
+    // More variants of this draft are asked for its own platform, not the changed control.
+    expect(generatePost.mock.calls[1][1]).toMatchObject({ platform: 'twitter', contentType: 'single', prompt: 'Announce our new Colombian single-origin', topic: 'general' });
+    fireEvent.click(screen.getByRole('button', { name: 'Show variant 2' }));
+    expect(await screen.findByText(/Fits Twitter \/ X/, {}, { timeout: 3000 })).toBeInTheDocument();
   });
 });

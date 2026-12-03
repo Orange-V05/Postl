@@ -102,6 +102,7 @@ const toResultVariant = (variant: GenerationVariant): ResultVariant => ({
   tip: variant.rationale,
   hashtags: variant.hashtags ? Object.entries(variant.hashtags).flatMap(([, tags]) => (tags || []).map((tag) => `#${tag}`)).join(' ') : null,
   platformFit: toPlatformFit(variant),
+  charLimit: variant.analysis?.charLimit ?? null,
   voiceMatch: variant.voiceMatch ?? null,
   local: variant.provider?.local === true,
 });
@@ -152,6 +153,9 @@ const GeneratePost: React.FC = () => {
   const [topic, setTopic] = useState<'general' | 'motivational' | 'tech' | 'travel' | 'funny' | 'educational' | 'startup'>('general');
   const [contentType, setContentType] = useState<ContentType>('single');
   const [result, setResult] = useState('');
+  // The platform and format the result on screen was generated for. The controls can change
+  // afterwards; the result view must keep describing the draft, not the current controls.
+  const [resultFor, setResultFor] = useState<{ platform: Platform; contentType: ContentType; prompt: string; topic: typeof topic }>({ platform: 'twitter', contentType: 'single', prompt: '', topic: 'general' });
   const [variants, setVariants] = useState<ResultVariant[]>([]);
   // Changes with every new set of variants so the result view goes back to variant 1.
   const [variantSetId, setVariantSetId] = useState(0);
@@ -191,6 +195,7 @@ const GeneratePost: React.FC = () => {
 
     setLoading(true);
     setResult('');
+    setResultFor({ platform, contentType, prompt, topic });
     setVariants([]);
     setStrategyBrief(null);
     setFeedbackStatus(null);
@@ -265,7 +270,7 @@ const GeneratePost: React.FC = () => {
 
   // Keeps the draft on screen as variant 1 and asks only for the two strategies it did not use.
   const handleGenerateMore = async () => {
-    if (!prompt.trim() || !auth?.user || variants.length !== 1) return;
+    if (!resultFor.prompt.trim() || !auth?.user || variants.length !== 1) return;
     const yourDraft: ResultVariant = { ...variants[0], label: 'Your draft' };
     const usedStrategy = yourDraft.strategyId || 'authority';
     const strategies = STRATEGY_IDS.filter((id) => id !== usedStrategy);
@@ -279,11 +284,12 @@ const GeneratePost: React.FC = () => {
     try {
       const token = await auth.getToken();
       // Default client timeout: the server may queue these calls on the free tier for well over 90 s.
+      // More variants of the draft on screen, so they use the draft's brief, platform and format.
       const data = await generatePost(token, {
-        prompt,
-        topic,
-        platform,
-        contentType,
+        prompt: resultFor.prompt,
+        topic: resultFor.topic,
+        platform: resultFor.platform,
+        contentType: resultFor.contentType,
         tone: prefs.tone,
         creativity: prefs.creativity,
         variants: strategies.length,
@@ -318,7 +324,8 @@ const GeneratePost: React.FC = () => {
 
   const handleFeedback = async (type: 'helpful' | 'unhelpful') => {
     if (!auth?.user || !result) return;
-    const message = `[${platform}/${contentType}] ${prompt}`.slice(0, 2000);
+    // Feedback is about the draft on screen, so it carries the draft's brief, platform and format.
+    const message = `[${resultFor.platform}/${resultFor.contentType}] ${resultFor.prompt}`.slice(0, 2000);
     try {
       const token = await auth.getToken();
       await sendFeedback(token, { type: type === 'helpful' ? 'like' : 'dislike', message, rating: type === 'helpful' ? 5 : 1 });
@@ -329,12 +336,12 @@ const GeneratePost: React.FC = () => {
       try {
         await addDoc(collection(db, 'feedback'), {
           userId: auth.user.uid,
-          prompt,
+          prompt: resultFor.prompt,
           result,
           feedback: type,
           engine: meta?.engine || 'cloud',
-          platform,
-          contentType,
+          platform: resultFor.platform,
+          contentType: resultFor.contentType,
           timestamp: serverTimestamp()
         });
         setFeedbackStatus('submitted');
@@ -497,8 +504,8 @@ const GeneratePost: React.FC = () => {
           variants={variants}
           setId={variantSetId}
           imagePrompt={imagePrompt}
-          category={contentType}
-          platform={platform}
+          category={resultFor.contentType}
+          platform={resultFor.platform}
           seed={seed}
           fontSize={prefs.fontSize}
           copied={copied}

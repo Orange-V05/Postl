@@ -1,4 +1,4 @@
-import { PLATFORMS } from './contentDefinitions.js';
+import { PLATFORMS, charLimitFor } from './contentDefinitions.js';
 
 const toneInstructions = {
   professional: 'Authoritative, clear, credible, and concise.',
@@ -11,7 +11,8 @@ const toneInstructions = {
   'data-driven': 'Specific, evidence-based, and structured.',
 };
 
-export const PROMPT_TEMPLATE_VERSION = 'postl-generation-v1';
+// v2: character limits come from charLimitFor (TikTok scripts 1000, captions 4000), so v1 cache entries are stale.
+export const PROMPT_TEMPLATE_VERSION = 'postl-generation-v2';
 
 const line = (label, value) => (value ? `- ${label}: ${value}\n` : '');
 
@@ -55,7 +56,7 @@ Return exactly this JSON shape and no markdown fences:
 CONSTRAINTS:
 - Platform: ${platform.label}
 - Format: ${request.contentType}
-- Platform max characters: ${platform.maxChars}
+- Platform max characters: ${charLimitFor(request.platform, request.contentType).max}
 - Tone: ${request.tone} (${toneInstructions[request.tone] || toneInstructions.professional})
 - Topic angle: ${request.topic}
 - Objective: ${request.objective}

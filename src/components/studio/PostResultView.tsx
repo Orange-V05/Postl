@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaDownload } from 'react-icons/fa';
-import type { VoiceMatch } from '../../api/client';
+import type { CharLimit, VoiceMatch } from '../../api/client';
 import VoiceMatchPanel from './VoiceMatchPanel';
 import { PLATFORM_FIT_EXPLANATION, platformFitLabel, platformFitTone, type PlatformFitTone } from '../../lib/platformFit';
 
@@ -20,6 +20,8 @@ export interface ResultVariant {
   hashtags?: string | null;
   /** The backend's Platform Fit Score for this draft. */
   platformFit?: PlatformFit | null;
+  /** The character limit Platform Fit scored against (analysis.charLimit); no bar without it. */
+  charLimit?: CharLimit | null;
   /** Present only when the draft was generated with a brand that has writing samples. */
   voiceMatch?: VoiceMatch | null;
   /** True only when the provider that wrote this variant runs locally (Ollama). */
@@ -75,8 +77,13 @@ const analyzeContent = (text: string) => {
   };
 };
 
-const platformLimits: Record<string, number> = {
-  twitter: 280, instagram: 2200, linkedin: 3000, tiktok: 2200, ad: 600,
+// The bar's caption: a platform's own limit, or POSTL's suggested length.
+const limitCaption = (limit: CharLimit, chars: number, platformName: string) => {
+  const over = chars - limit.max;
+  if (limit.kind === 'platform') {
+    return over > 0 ? `${over} characters over the ${platformName} limit` : `Fits ${platformName}`;
+  }
+  return over > 0 ? `${over} characters over the suggested length for ${platformName}` : `Within the suggested length for ${platformName}`;
 };
 
 const downloadMarkdown = (text: string, platform: string, category: string) => {
@@ -394,17 +401,18 @@ const PostResultView: React.FC<PostResultViewProps> = ({
               </motion.div>
             )}
 
-            {!isTyping && platformLimits[platform] && (() => {
-              const limit = platformLimits[platform];
-              const ratio = contentStats.chars / limit;
+            {/* The limit comes with the variant from the server; an old cached response has none, so no bar rather than a guess. */}
+            {!isTyping && current?.charLimit && current.charLimit.max > 0 && (() => {
+              const limit = current.charLimit;
+              const ratio = contentStats.chars / limit.max;
               const over = ratio > 1;
               return (
                 <div className="mb-6">
                   <div className="mb-1.5 flex items-center justify-between text-xs">
                     <span className="text-[var(--muted-color)]">
-                      {over ? `${contentStats.chars - limit} characters over the ${platformLabels[platform] || platform} limit` : `Fits ${platformLabels[platform] || platform}`}
+                      {limitCaption(limit, contentStats.chars, platformLabels[platform] || platform)}
                     </span>
-                    <span className="font-mono tabular-nums text-[var(--muted-color)]">{contentStats.chars} / {limit}</span>
+                    <span className="font-mono tabular-nums text-[var(--muted-color)]">{contentStats.chars} / {limit.max}</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-[var(--hairline)]">
                     <motion.div
