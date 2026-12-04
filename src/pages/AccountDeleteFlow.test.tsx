@@ -67,8 +67,9 @@ beforeEach(() => {
   logoutSpy.mockReset();
   vi.mocked(deleteAccount).mockReset();
 });
+const defaultDataControls = flags.dataControls;
 afterEach(() => {
-  flags.dataControls = false;
+  flags.dataControls = defaultDataControls;
 });
 
 describe('delete account flow through the real routes', () => {

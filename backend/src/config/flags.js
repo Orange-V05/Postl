@@ -2,7 +2,7 @@ import { env } from './env.js';
 
 /**
  * Backend feature flags (COMPANY.md "Feature flags"). Each flag is read from FLAG_<NAME> in the
- * environment and defaults to off in env.js. A flag is switched on in code once qa-user and the
+ * environment and has its default in env.js (off while built). A flag is switched on in code once qa-user and the
  * reviewer pass the feature, and removed once the feature has been on for a milestone.
  *
  * Routes read the flag on every request (not at import), so tests can switch it with setFlag().

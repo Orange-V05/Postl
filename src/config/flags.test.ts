@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFlag } from './flags';
+
+describe('readFlag', () => {
+  it('a default-off flag turns on only for exactly "true"', () => {
+    expect(readFlag(undefined, false)).toBe(false);
+    expect(readFlag('', false)).toBe(false);
+    expect(readFlag('1', false)).toBe(false);
+    expect(readFlag('true', false)).toBe(true);
+  });
+
+  it('a default-on flag turns off only for exactly "false"', () => {
+    expect(readFlag(undefined, true)).toBe(true);
+    expect(readFlag('', true)).toBe(true);
+    expect(readFlag('true', true)).toBe(true);
+    expect(readFlag('false', true)).toBe(false);
+  });
+});
+
+describe('flags.dataControls (spec 012, switched on after QA and review)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  const load = async () => (await import('./flags')).flags.dataControls;
+
+  it('is on by default', async () => {
+    vi.stubEnv('VITE_FLAG_DATA_CONTROLS', undefined);
+    vi.resetModules();
+    expect(await load()).toBe(true);
+  });
+
+  it('VITE_FLAG_DATA_CONTROLS=false turns it off', async () => {
+    vi.stubEnv('VITE_FLAG_DATA_CONTROLS', 'false');
+    vi.resetModules();
+    expect(await load()).toBe(false);
+  });
+});

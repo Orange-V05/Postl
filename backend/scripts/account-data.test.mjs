@@ -165,8 +165,9 @@ beforeAll(async () => {
   await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
+const defaultDataControls = flags.dataControls;
 afterAll(() => {
-  setFlag('dataControls', false);
+  setFlag('dataControls', defaultDataControls);
   return new Promise((resolve) => server.close(resolve));
 });
 beforeEach(() => {
@@ -185,8 +186,29 @@ const ids = (docs) => docs.map((doc) => doc.id).sort();
 const remaining = (firestore, name, uid) => [...firestore.data.get(name).values()].filter((doc) => doc.userId === uid || doc.uid === uid).length;
 
 describe('flag', () => {
-  test('dataControls defaults to off in code', () => {
-    assert.equal(env.FLAG_DATA_CONTROLS, false);
+  // Re-imports env.js and flags.js with FLAG_DATA_CONTROLS set to `raw` (undefined = unset).
+  async function freshFlags(raw) {
+    const saved = process.env.FLAG_DATA_CONTROLS;
+    if (raw === undefined) delete process.env.FLAG_DATA_CONTROLS;
+    else process.env.FLAG_DATA_CONTROLS = raw;
+    try {
+      vi.resetModules();
+      const fresh = await import('../src/config/flags.js');
+      return fresh.flags.dataControls;
+    } finally {
+      if (saved === undefined) delete process.env.FLAG_DATA_CONTROLS;
+      else process.env.FLAG_DATA_CONTROLS = saved;
+    }
+  }
+
+  test('dataControls is on by default in code (QA and review passed)', async () => {
+    assert.equal(typeof env.FLAG_DATA_CONTROLS, 'boolean');
+    assert.equal(await freshFlags(undefined), true);
+  });
+
+  test('FLAG_DATA_CONTROLS=false still switches it off; "true" keeps it on', async () => {
+    assert.equal(await freshFlags('false'), false);
+    assert.equal(await freshFlags('true'), true);
   });
 
   test('with the flag off, both routes answer 404 not_found like an unknown route', async () => {

@@ -6,6 +6,8 @@ import { AuthContext } from './context/AuthContext';
 import { flags } from './config/flags';
 import { hasFlashNotice, setFlashNotice } from './lib/flashNotice';
 
+const defaultDataControls = flags.dataControls;
+
 // Routing is what is under test here: the pages are stand-ins, and the
 // stand-ins show the current path so redirects and Back/Forward are visible.
 vi.mock('./hooks/useMeridian', () => ({ useMeridian: vi.fn() }));
@@ -80,12 +82,16 @@ describe('App routes', () => {
     expect(screen.getByTestId('path')).toHaveTextContent('/login');
   });
 
-  it('/account does not exist when the dataControls flag is off', async () => {
+  it('/account does not exist when the dataControls flag is switched off', async () => {
     flags.dataControls = false;
-    renderAt('/account');
-    // No route matches: neither the page nor the redirect renders.
-    await screen.findByText('POSTL');
-    expect(screen.queryByText('Account page')).not.toBeInTheDocument();
+    try {
+      renderAt('/account');
+      // No route matches: neither the page nor the redirect renders.
+      await screen.findByText('POSTL');
+      expect(screen.queryByText('Account page')).not.toBeInTheDocument();
+    } finally {
+      flags.dataControls = defaultDataControls;
+    }
   });
 
   it('/account renders the "Your data" page for a signed-in user when the flag is on', async () => {
@@ -94,7 +100,7 @@ describe('App routes', () => {
       renderAt('/account');
       expect(await screen.findByText('Account page')).toBeInTheDocument();
     } finally {
-      flags.dataControls = false;
+      flags.dataControls = defaultDataControls;
     }
   });
 
@@ -104,7 +110,7 @@ describe('App routes', () => {
       renderAt('/account', signedOut);
       expect(await screen.findByText('Login page')).toBeInTheDocument();
     } finally {
-      flags.dataControls = false;
+      flags.dataControls = defaultDataControls;
     }
   });
 

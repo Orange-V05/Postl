@@ -15,7 +15,8 @@ const renderNav = (auth: object) =>
   render(<MemoryRouter><AuthContext.Provider value={auth as any}><Navbar /></AuthContext.Provider></MemoryRouter>);
 
 describe('Navbar "Your data" link (flag dataControls)', () => {
-  afterEach(() => { flags.dataControls = false; });
+  const defaultDataControls = flags.dataControls;
+  afterEach(() => { flags.dataControls = defaultDataControls; });
 
   it('is absent when the flag is off, and Logout is still there', () => {
     flags.dataControls = false;
