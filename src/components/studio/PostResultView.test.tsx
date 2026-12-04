@@ -198,6 +198,52 @@ describe('PostResultView per-variant details', () => {
     expect(screen.getByTestId('engine-chip')).toHaveTextContent('Cloud');
   });
 
+  const panelsOnScreen = () => {
+    expect(screen.getByText('Words')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Voice Match' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Platform Fit' })).toBeInTheDocument();
+  };
+
+  it('switching variants shows the full text at once and keeps the stats and panels', () => {
+    render(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={1} />);
+    finish();
+    panelsOnScreen();
+    for (const n of [2, 3, 1]) {
+      act(() => { screen.getByRole('button', { name: `Show variant ${n}` }).click(); });
+      // No partial text and no hidden panels, right after the switch or a tick later.
+      expect(document.body.textContent).toContain(variantSet[n - 1].content);
+      panelsOnScreen();
+      act(() => { vi.advanceTimersByTime(12); });
+      expect(document.body.textContent).toContain(variantSet[n - 1].content);
+      panelsOnScreen();
+    }
+  });
+
+  it('a new set with new first text types itself out', () => {
+    const { rerender } = render(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={1} />);
+    finish();
+    const fresh = { ...variantSet[1], content: 'A brand new regenerated draft.' };
+    rerender(<PostResultView {...baseProps} result={fresh.content} variants={[fresh]} setId={2} />);
+    act(() => { vi.advanceTimersByTime(12 * 5); });
+    expect(document.body.textContent).not.toContain(fresh.content);
+    expect(document.body.textContent).toContain('A bra');
+    expect(screen.queryByText('Words')).not.toBeInTheDocument();
+    finish();
+    expect(document.body.textContent).toContain(fresh.content);
+    panelsOnScreen();
+  });
+
+  it('a new set whose first text is the draft on screen does not retype it', () => {
+    const { rerender } = render(<PostResultView {...baseProps} result={variantSet[0].content} variants={[variantSet[0]]} setId={1} />);
+    finish();
+    rerender(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={2} />);
+    expect(document.body.textContent).toContain(variantSet[0].content);
+    panelsOnScreen();
+    act(() => { vi.advanceTimersByTime(12); });
+    expect(document.body.textContent).toContain(variantSet[0].content);
+    panelsOnScreen();
+  });
+
   it('a new set goes back to variant 1 even when its first text is unchanged', () => {
     const { rerender } = render(<PostResultView {...baseProps} result={variantSet[0].content} variants={variantSet} setId={1} />);
     finish();

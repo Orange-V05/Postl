@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaDownload } from 'react-icons/fa';
 import type { CharLimit, VoiceMatch } from '../../api/client';
@@ -98,14 +98,25 @@ const downloadMarkdown = (text: string, platform: string, category: string) => {
 };
 
 /* ─── Typewriter Hook ────────────────────────────────────────────────────── */
-const useTypewriter = (text: string, speed: number = 12) => {
+// Only a newly generated draft types itself out: a new set (setId changes) whose text differs from
+// the text on screen before it. A variant switch, or a new set that keeps the draft on screen as
+// variant 1 ("Generate 3 variants"), shows the full text at once.
+const useTypewriter = (text: string, setId: number | undefined, speed: number = 12) => {
   const [displayed, setDisplayed] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const prevTextRef = useRef('');
+  const shownRef = useRef('');
+  const setIdRef = useRef(setId);
 
-  useEffect(() => {
-    if (!text || text === prevTextRef.current) return;
-    prevTextRef.current = text;
+  // Layout effect, so an animation starts before the browser paints the full text.
+  useLayoutEffect(() => {
+    const previous = shownRef.current;
+    const isNewSet = setId !== setIdRef.current;
+    shownRef.current = text;
+    setIdRef.current = setId;
+    if (!isNewSet || !text || text === previous) {
+      setIsTyping(false);
+      return undefined;
+    }
     setIsTyping(true);
     setDisplayed('');
     let i = 0;
@@ -118,10 +129,15 @@ const useTypewriter = (text: string, speed: number = 12) => {
         setIsTyping(false);
       }
     }, speed);
+    // A switch while typing stops the animation; the effect above then shows the full text.
     return () => clearInterval(interval);
-  }, [text, speed]);
+  }, [text, setId, speed]);
 
-  return { displayed, isTyping };
+  // On the render that brings a new draft, the effect has not started typing yet: show nothing
+  // rather than flashing the full text first.
+  const startingToType = setId !== setIdRef.current && Boolean(text) && text !== shownRef.current;
+  if (startingToType) return { displayed: '', isTyping: true };
+  return { displayed: isTyping ? displayed : text, isTyping };
 };
 
 /* ─── Platform Fit Score Ring ─────────────────────────────────────────────── */
@@ -303,19 +319,21 @@ const PostResultView: React.FC<PostResultViewProps> = ({
   strategyBrief, onRegenerate, loading, elapsedMs, variantNotice, errorNotice
 }) => {
   const [activeVariant, setActiveVariant] = useState(0);
+  // Go back to variant 1 whenever a new set arrives, even if its first text is unchanged. Done while
+  // rendering (not in an effect), so the typewriter never sees the new set at the old variant index.
+  const [seenSet, setSeenSet] = useState({ result, setId });
+  if (seenSet.result !== result || seenSet.setId !== setId) {
+    setSeenSet({ result, setId });
+    setActiveVariant(0);
+  }
   const variants: ResultVariant[] = variantList && variantList.length > 0 ? variantList : (result ? [{ content: result }] : []);
   // Only variants that came from the server carry provider details; a bare result (e.g. an error) shows no engine chip.
   const current: ResultVariant | undefined = variantList && variantList.length > 0 ? variantList[activeVariant] ?? variantList[0] : undefined;
   const currentText = current?.content || variants[0]?.content || result || '';
-  const { displayed, isTyping } = useTypewriter(currentText);
+  const { displayed, isTyping } = useTypewriter(currentText, setId);
   const contentStats = analyzeContent(currentText);
   const voiceMatch = current?.voiceMatch ?? null;
   const showBrief = Boolean(strategyBrief?.bestTime || current?.platformFit || current?.hashtags || current?.framework || current?.tip);
-
-  // Go back to variant 1 whenever a new set arrives, even if its first text is unchanged.
-  useEffect(() => {
-    setActiveVariant(0);
-  }, [result, setId]);
 
   return (
     <AnimatePresence mode="wait">
