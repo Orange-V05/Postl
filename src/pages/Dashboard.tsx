@@ -8,6 +8,7 @@ import CampaignForm from "../components/CampaignForm";
 import RepurposeStudio from "../components/RepurposeStudio";
 import { useStore } from "../store/useStore";
 import { AuthContext } from "../context/AuthContext";
+import { flags } from "../config/flags";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -133,7 +134,9 @@ const Dashboard: React.FC = () => {
   const auth = useContext(AuthContext);
   const { usageStats } = useStore();
   const reduce = useReducedMotion();
-  const active = tabs.find((t) => t.id === activeTab)!;
+  // Spec 022: the Campaign tab is shown only with the `campaigns` flag on (its code and data are kept).
+  const visibleTabs = tabs.filter((t) => t.id !== "campaign" || flags.campaigns);
+  const active = visibleTabs.find((t) => t.id === activeTab) || visibleTabs[0];
 
   return (
     <div className="page-container min-h-screen">
@@ -158,7 +161,7 @@ const Dashboard: React.FC = () => {
             className="-mx-4 flex overflow-x-auto px-4 sm:mx-0 sm:px-0"
           >
             <div className="flex gap-0.5 rounded-xl glass-panel p-1">
-              {tabs.map((tab) => {
+              {visibleTabs.map((tab) => {
                 const isActive = activeTab === tab.id;
                 const Icon = tab.icon;
                 return (

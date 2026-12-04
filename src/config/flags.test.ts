@@ -37,3 +37,24 @@ describe('flags.dataControls (spec 012, switched on after QA and review)', () =>
     expect(await load()).toBe(false);
   });
 });
+
+describe('flags.campaigns (spec 022, off is the intended state)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  const load = async () => (await import('./flags')).flags.campaigns;
+
+  it.each([[undefined], [''], ['1'], ['TRUE'], ['false']])('is off when VITE_FLAG_CAMPAIGNS is %s', async (value) => {
+    vi.stubEnv('VITE_FLAG_CAMPAIGNS', value);
+    vi.resetModules();
+    expect(await load()).toBe(false);
+  });
+
+  it('VITE_FLAG_CAMPAIGNS=true turns it on', async () => {
+    vi.stubEnv('VITE_FLAG_CAMPAIGNS', 'true');
+    vi.resetModules();
+    expect(await load()).toBe(true);
+  });
+});

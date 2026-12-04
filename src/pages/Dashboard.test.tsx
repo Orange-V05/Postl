@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import Dashboard from './Dashboard';
 import { AuthContext } from '../context/AuthContext';
+import { flags } from '../config/flags';
 
 vi.mock('../firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({ collection: vi.fn(), addDoc: vi.fn(async () => ({ id: 'p1' })), serverTimestamp: vi.fn(() => new Date()) }));
@@ -95,6 +96,25 @@ describe('Dashboard keeps the studio across tabs', () => {
     expect(studio()).toBeVisible();
     expect(generatePost).toHaveBeenCalledTimes(1);
   }, 15_000);
+});
+
+describe('the Campaign tab follows the campaigns flag (spec 022)', () => {
+  afterEach(() => { flags.campaigns = false; });
+
+  it('flag off: no Campaign tab; Studio, Library, Repurpose, Your Voice, Analytics in that order', async () => {
+    flags.campaigns = false;
+    await renderDashboard();
+    expect(screen.queryByRole('tab', { name: 'Campaign' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual(['Studio', 'Library', 'Repurpose', 'Your Voice', 'Analytics']);
+  });
+
+  it('flag on: the Campaign tab is there and opens the campaign form', async () => {
+    flags.campaigns = true;
+    await renderDashboard();
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual(['Studio', 'Library', 'Repurpose', 'Your Voice', 'Campaign', 'Analytics']);
+    await openTab('Campaign');
+    expect(screen.getByText('Campaign panel')).toBeInTheDocument();
+  });
 });
 
 describe('the studio reloads brands and campaigns when it is shown again', () => {

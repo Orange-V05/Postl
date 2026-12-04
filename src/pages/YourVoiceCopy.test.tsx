@@ -3,6 +3,7 @@ import Dashboard from './Dashboard';
 import BrandVoiceForm from '../components/BrandVoiceForm';
 import ContextSelector from '../components/studio/ContextSelector';
 import { AuthContext } from '../context/AuthContext';
+import { flags } from '../config/flags';
 
 // Spec 021: users see brands as "Your Voice". Identifiers and the `brands` collection keep the old name.
 
@@ -67,7 +68,11 @@ describe('Dashboard says "Your Voice", not "Brand"', () => {
     expect(names).not.toContain('Brand');
   });
 
+  // Spec 022: the Campaign tab is behind the `campaigns` flag; it is checked here with the flag on.
+  afterEach(() => { flags.campaigns = false; });
+
   it('shows no brand wording on any tab, with a voice saved', async () => {
+    flags.campaigns = true;
     owned.brands = [{ id: 'b1', brandName: 'Roastery', sampleContent: '' }];
     renderWithAuth(<Dashboard />);
     await screen.findByText('AI Engine');

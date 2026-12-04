@@ -15,6 +15,11 @@ export function readFlag(value: string | undefined, defaultOn: boolean): boolean
 export const flags = {
   /** Spec 012: the "Your data" page (export and delete my account). On by default since QA passed. */
   dataControls: readFlag(import.meta.env.VITE_FLAG_DATA_CONTROLS, true),
+  /**
+   * Spec 022: the Campaign tab and the studio's Campaign picker. Off by default, and off is the
+   * intended state (it is not switched on after QA); removed when the weekly plan replaces campaigns.
+   */
+  campaigns: readFlag(import.meta.env.VITE_FLAG_CAMPAIGNS, false),
 };
 
 export type FlagName = keyof typeof flags;

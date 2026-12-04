@@ -3,6 +3,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../../context/AuthContext';
 import { db } from '../../firebase';
 import { loadOwnedDocs } from '../../lib/ownedDocs';
+import { flags } from '../../config/flags';
 
 export interface BrandOption {
   id: string;
@@ -88,9 +89,12 @@ const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, 
     const uid = auth?.user?.uid;
     if (!uid || !db) return;
     let cancelled = false;
+    // Spec 022: with the `campaigns` flag off there is no Campaign picker, so campaigns are not loaded
+    // and a campaign that was selected is cleared below.
+    const firestore = db;
     Promise.all([
-      loadOwnedDocs<BrandOption>(db, 'brands', uid).catch(() => []),
-      loadOwnedDocs<CampaignOption>(db, 'campaigns', uid).catch(() => []),
+      loadOwnedDocs<BrandOption>(firestore, 'brands', uid).catch(() => []),
+      flags.campaigns ? loadOwnedDocs<CampaignOption>(firestore, 'campaigns', uid).catch(() => []) : Promise.resolve([] as CampaignOption[]),
     ]).then(([b, c]) => {
       if (cancelled) return;
       const active = c.filter((item) => item.status !== 'archived' && item.status !== 'completed');

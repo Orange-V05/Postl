@@ -16,6 +16,7 @@ import TopicSelector, { Topic } from './studio/TopicSelector';
 import PromptInputArea from './studio/PromptInputArea';
 import PostResultView, { PlatformFit, ResultVariant } from './studio/PostResultView';
 import ContextSelector, { BrandOption, CampaignOption, buildGenerationContext } from './studio/ContextSelector';
+import { flags } from '../config/flags';
 
 /* ─── Smart Prompt Suggestions ────────────────────────────────────────────── */
 const platformSuggestions: Record<string, string[]> = {
@@ -146,7 +147,9 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
   const recentPrompts = store?.recentPrompts || [];
   const incrementUsage = store?.incrementUsage || (() => undefined);
   const [context, setContext] = useState<{ brandId: string; campaignId: string; brand: BrandOption | null; campaign: CampaignOption | null }>({ brandId: '', campaignId: '', brand: null, campaign: null });
-  const generationContext = buildGenerationContext(context.brand, context.campaign);
+  // Spec 022: with the `campaigns` flag off a campaign never shapes a draft (the picker is hidden),
+  // so requests and saved posts carry campaignId null and the objective falls back to engagement.
+  const generationContext = buildGenerationContext(context.brand, flags.campaigns ? context.campaign : null);
 
   const [prompt, setPrompt] = useState<string>(() => {
     try { return localStorage.getItem('postl:draft') || ''; } catch { return ''; }
