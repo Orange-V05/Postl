@@ -58,6 +58,18 @@ Set Vercel Production and Preview `VITE_API_BASE_URL` to `https://postl.onrender
 
 The frontend Firebase configuration is public and is not sufficient for server-side token verification or quotas. Production generation must require a Firebase ID token issued by the `postl-0` project and verified by Firebase Admin on the backend. If Firebase Admin credentials are missing, `/api/ready` reports `firebase_admin_not_configured` and protected routes fail closed.
 
+## Security headers and the Content Security Policy (spec 009)
+
+`vercel.json` sets the frontend's headers on every path. HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy` and `Cross-Origin-Opener-Policy` are enforced. The Content Security Policy is sent as **`Content-Security-Policy-Report-Only`** for now: browsers report violations but block nothing, so a missing origin cannot break sign-in. While it is Report-Only, `frame-ancestors` is ignored and `X-Frame-Options: DENY` provides the clickjacking protection.
+
+Reports go to `POST https://postl.onrender.com/api/csp-report` (CSP `report-uri`, plus `report-to csp-endpoint` with the `Reporting-Endpoints` header). The route needs no auth, accepts only `application/csp-report` and `application/reports+json` up to 16 kb, allows 30 reports per minute per IP, and answers 204.
+
+**What to look for in the Render logs:** one JSON line per violation, `"scope":"csp-report","message":"CSP violation"`, with only `violatedDirective`, `effectiveDirective`, `blocked` (an origin, or `inline`/`eval`/`data`/`blob`), `documentPath` (no query string) and `disposition`. No IP, user id or full URL is logged. A `blocked` origin that the app really uses (for example `https://www.google.com` from reCAPTCHA on sign-in) means the policy is missing it: add it to the right directive in `vercel.json` and to `src/config/securityHeaders.test.ts`. Reports from browser extensions (`chrome-extension`, `moz-extension`) or from unrelated origins can be ignored.
+
+**Switching to enforcing**, after a clean report window (no violations from origins the app uses, through sign-in, generation, history, repurpose, brands and exports): in `vercel.json`, rename the header key `Content-Security-Policy-Report-Only` to `Content-Security-Policy`, keeping the value. Update the Report-Only assertions in `src/config/securityHeaders.test.ts`, run the gate, and push. Keep `report-uri` and `report-to` so blocked requests are still reported. To roll back, revert that one commit.
+
+Test the headers locally with `npm run preview:headers` (stop the dev server on port 3005 first). It builds a production bundle that calls same-origin `/api`, and serves it on `http://127.0.0.1:3005` with every `vercel.json` header except HSTS. Report-Only violations appear in the browser console as `[Report Only] Refused to …`.
+
 ## Current limitation
 
 This repository update cannot set Render, Vercel, Firebase Console, or Google Cloud dashboard values because authenticated deployment tooling is not available in this environment. Configure the listed secrets manually, redeploy, then verify `/api/health`, `/api/ready`, and `/api/models`.
