@@ -13,6 +13,7 @@ import feedbackRoutes from './routes/feedback.routes.js';
 import repurposeRoutes from './routes/repurpose.routes.js';
 import brandVoiceRoutes from './routes/brandVoice.routes.js';
 import accountRoutes from './routes/account.routes.js';
+import cspReportRoutes from './routes/cspReport.routes.js';
 
 initializeFirebaseAdmin();
 
@@ -21,6 +22,8 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.use(requestId);
   app.use(helmet());
+  // Spec 009: CSP reports have their own content types, CORS and per-IP limit (see the route file).
+  app.use('/api', cspReportRoutes);
   app.use(cors({
     origin(origin, callback) {
       if (!origin) return callback(null, true);
