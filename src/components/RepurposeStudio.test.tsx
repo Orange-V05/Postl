@@ -86,6 +86,13 @@ describe('RepurposeStudio Platform Fit', () => {
     expect(repurpose.mock.calls[0][1]).toMatchObject({ objective: id });
   });
 
+  it('sends the default targets and never asks for a fresh draft', async () => {
+    const repurpose = await renderAndRepurpose([asset('linkedin-single', 70)]);
+    const body = repurpose.mock.calls[0][1] as Record<string, unknown>;
+    expect(body.outputs).toEqual(expect.arrayContaining(['linkedin-single', 'twitter-single']));
+    expect(body).not.toHaveProperty('fresh');
+  });
+
   it('never says "engagement score"; engagement appears only in the disclaimer and the objective option', async () => {
     await renderAndRepurpose([asset('linkedin-single', 85), asset('twitter-single', 40)]);
     const text = document.body.textContent || '';

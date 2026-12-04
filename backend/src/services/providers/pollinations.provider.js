@@ -51,7 +51,7 @@ function parseRetryAfter(response, bodyText) {
   return match ? Number(match[1]) * 1000 : cooldownMs();
 }
 
-async function callPollinations({ model, prompt, temperature, timeoutMs }) {
+async function callPollinations({ model, prompt, temperature, timeoutMs, seed }) {
   let response;
   try {
     response = await fetchWithTimeout(env.POLLINATIONS_URL, {
@@ -64,6 +64,8 @@ async function callPollinations({ model, prompt, temperature, timeoutMs }) {
       body: JSON.stringify({
         model,
         temperature,
+        // OpenAI-compatible `seed`, sent only on Regenerate, so the provider does not return a cached reply.
+        ...(Number.isInteger(seed) ? { seed } : {}),
         private: true,
         messages: [
           { role: 'system', content: 'You are a precise social media copywriter. When asked for JSON, reply with one valid JSON object and nothing else. Do not show your reasoning.' },
@@ -129,14 +131,14 @@ export function createPollinationsProvider(models = []) {
         return { ok: false, code: classifyFetchError(error, 'pollinations').code };
       }
     },
-    async generate({ prompt, temperature = 0.7, timeoutMs = env.PROVIDER_TIMEOUT_MS, model }) {
+    async generate({ prompt, temperature = 0.7, timeoutMs = env.PROVIDER_TIMEOUT_MS, model, seed }) {
       if (!this.enabled) throw new ProviderError(PROVIDER_ERROR_CODES.CONFIGURATION_ERROR, 'Pollinations is disabled.', false, { provider: 'pollinations' });
       const order = [model, ...providerModels].filter((item, index, arr) => item && arr.indexOf(item) === index);
       let lastError;
       for (const candidate of order) {
         const started = Date.now();
         try {
-          const { text, data } = await callWithSlot({ model: candidate, prompt, temperature, timeoutMs });
+          const { text, data } = await callWithSlot({ model: candidate, prompt, temperature, timeoutMs, seed });
           return {
             provider: 'pollinations',
             model: candidate,

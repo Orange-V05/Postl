@@ -198,7 +198,8 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [loading]);
 
-  const handleGenerate = async () => {
+  // `fresh` (Regenerate only) asks the server for a new draft instead of its cached one.
+  const handleGenerate = async ({ fresh = false }: { fresh?: boolean } = {}) => {
     if (!prompt.trim() || !auth?.user) return;
     if (!db) {
       // A notice, not a draft: nothing to copy, export or rate.
@@ -233,6 +234,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
         variants: 1,
         modelId: prefs.selectedModel,
         ...generationContext,
+        ...(fresh ? { fresh: true } : {}),
       }, 60000);
       setElapsedMs(performance.now() - startedAt);
 
@@ -483,7 +485,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
 
           {/* Generate Button */}
           <button
-            onClick={handleGenerate}
+            onClick={() => handleGenerate()}
             disabled={loading || !prompt.trim()}
             aria-busy={loading}
             className="flex h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-[var(--text-color)] text-[15px] font-medium text-[var(--bg-color)] transition-opacity duration-150 hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
@@ -534,7 +536,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
           feedbackStatus={feedbackStatus}
           handleFeedback={handleFeedback}
           strategyBrief={strategyBrief}
-          onRegenerate={handleGenerate}
+          onRegenerate={() => handleGenerate({ fresh: true })}
           loading={loading}
           elapsedMs={elapsedMs}
           variantNotice={variantNotice}

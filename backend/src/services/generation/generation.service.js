@@ -58,17 +58,22 @@ async function generateVariant({ request, user, requestId, strategy, providerNam
       ? (selectedModel.providerModels?.length ? selectedModel.providerModels : [selectedModel.providerModel])
       : (provider.metadata.models[0]?.providerModels?.length ? provider.metadata.models[0].providerModels : [provider.metadata.models[0]?.providerModel || provider.model]);
     const prompt = buildGenerationPrompt(request, strategy);
+    // Generate and Regenerate share one cache entry, so `fresh` is not part of the key.
+    const { fresh, ...cacheRequest } = request;
 
     let attempted = 0;
     for (const modelForProvider of modelCandidates.filter(Boolean)) {
       if (provider.name === 'openrouter' && attempted >= env.OPENROUTER_MAX_MODEL_ATTEMPTS) break;
       attempted += 1;
-      const key = makeCacheKey({ userId: user?.uid || 'anonymous', request: { ...request, strategy: strategy.id }, provider: provider.name, model: modelForProvider, promptVersion: PROMPT_TEMPLATE_VERSION });
-      const cached = cacheGet(key);
+      const key = makeCacheKey({ userId: user?.uid || 'anonymous', request: { ...cacheRequest, strategy: strategy.id }, provider: provider.name, model: modelForProvider, promptVersion: PROMPT_TEMPLATE_VERSION });
+      // Regenerate (fresh) never reads the cache, but still writes its new draft below.
+      const cached = fresh ? null : cacheGet(key);
       if (cached) return { ...cached, cached: true };
 
       try {
-        const providerResult = await provider.generate({ prompt, temperature: request.creativity, timeoutMs: env.PROVIDER_TIMEOUT_MS, requestId, model: modelForProvider });
+        // A random seed on Regenerate so a provider-side cache does not answer with the same draft.
+        const seed = fresh ? crypto.randomInt(1, 2 ** 31 - 1) : undefined;
+        const providerResult = await provider.generate({ prompt, temperature: request.creativity, timeoutMs: env.PROVIDER_TIMEOUT_MS, requestId, model: modelForProvider, ...(seed === undefined ? {} : { seed }) });
         const structured = parseProviderOutput(providerResult.text, request);
         if (!structured.content) throw new ProviderError('provider_empty_output', `${provider.name} returned empty content.`, true, { provider: provider.name });
         const analysis = scorePlatformFit(structured.content, request);

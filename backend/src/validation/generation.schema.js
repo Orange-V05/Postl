@@ -20,6 +20,8 @@ export const generationSchema = Joi.object({
   // Optional explicit strategy ids; when present they replace the first-N default.
   strategies: Joi.array().items(Joi.string().valid(...VARIANT_STRATEGIES.map((s) => s.id))).min(1).max(3).unique(),
   modelId: Joi.string().trim().max(128).default('free-cloud'),
+  // Regenerate: skip the cached draft for this request and ask the provider for a new one.
+  fresh: Joi.boolean().default(false),
   callToAction: Joi.string().trim().max(300).allow('').default(''),
   // Older clients sent brand and campaign text here. It is accepted and dropped:
   // that context is now loaded on the server from brandProfileId and campaignId.

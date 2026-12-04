@@ -223,6 +223,22 @@ describe('GeneratePost "Generate 3 variants"', () => {
     expect(await screen.findByText('14 / 1000', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
+  it('Generate sends no fresh; Regenerate sends fresh: true', async () => {
+    const generatePost = await setup();
+    expect(generatePost.mock.calls[0][1].fresh ?? false).toBe(false);
+    generatePost.mockResolvedValueOnce({ requestId: 'r2', variants: [variant('authority', 'Authority / Educational', 'A regenerated draft.')], failedVariants: [], briefAnalysis: brief, benchmarkTiming: timing });
+    fireEvent.click(screen.getByTitle('Regenerate'));
+    await waitFor(() => expect(generatePost).toHaveBeenCalledTimes(2));
+    expect(generatePost.mock.calls[1][1]).toMatchObject({ fresh: true, platform: 'twitter', contentType: 'single', variants: 1 });
+    await waitFor(() => expect(document.body.textContent).toContain('A regenerated draft.'), { timeout: 3000 });
+
+    // Ctrl+Enter is a plain Generate too.
+    generatePost.mockResolvedValueOnce({ requestId: 'r3', variants: [variant('authority', 'Authority / Educational', DRAFT)], failedVariants: [], briefAnalysis: brief, benchmarkTiming: timing });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Prompt' }), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(generatePost).toHaveBeenCalledTimes(3));
+    expect(generatePost.mock.calls[2][1].fresh ?? false).toBe(false);
+  });
+
   it('keeps describing the draft after the platform control changes', async () => {
     const generatePost = await setup();
     // The setup draft was generated for the default platform, Twitter / X.
