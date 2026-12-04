@@ -74,6 +74,11 @@ export function validateFirebaseClientConfig(env: EnvLike, production = false): 
   if (storageBucket && !storageBucket.endsWith('.appspot.com') && !storageBucket.endsWith('.firebasestorage.app')) invalid.push('VITE_FIREBASE_STORAGE_BUCKET');
   if (messagingSenderId && !/^\d+$/.test(messagingSenderId)) invalid.push('VITE_FIREBASE_MESSAGING_SENDER_ID');
   if (appId && !isLikelyFirebaseAppId(appId)) invalid.push('VITE_FIREBASE_APP_ID');
+  // A production build must never point at the local emulators or at an offline demo- project.
+  if (production) {
+    if (value(env, 'VITE_USE_FIREBASE_EMULATORS') === 'true') invalid.push('VITE_USE_FIREBASE_EMULATORS');
+    if (projectId.startsWith('demo-') && !invalid.includes('VITE_FIREBASE_PROJECT_ID')) invalid.push('VITE_FIREBASE_PROJECT_ID');
+  }
 
   const ready = missing.length === 0 && invalid.length === 0;
   const developerMessage = ready
