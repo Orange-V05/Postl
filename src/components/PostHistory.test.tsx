@@ -77,4 +77,30 @@ describe('PostHistory Platform Fit badge', () => {
     expect(text).not.toMatch(/engagement score/i);
     expect(text.replaceAll('Not a prediction of reach or engagement', '')).not.toMatch(/engagement/i);
   });
+
+  it('never wraps the badge onto two lines', async () => {
+    await renderHistory([post('one', 1, { platformFitScore: 93 })]);
+    expect(screen.getByTestId('platform-fit-badge')).toHaveClass('whitespace-nowrap');
+  });
+});
+
+describe('PostHistory format pill (spec 017)', () => {
+  const card = (id: string) => screen.getByText(`Content of ${id}.`).parentElement!;
+
+  it('shows a studio post\'s contentType with the picker label', async () => {
+    await renderHistory([post('studio', 1, { category: undefined, contentType: 'script' })]);
+    expect(within(card('studio')).getByTestId('format-pill')).toHaveTextContent('Video Script');
+  });
+
+  it('renders no empty pill when a post has no format', async () => {
+    await renderHistory([post('bare', 1, { category: undefined })]);
+    expect(within(card('bare')).queryByTestId('format-pill')).not.toBeInTheDocument();
+    const tagRow = within(card('bare')).getByText('LinkedIn').parentElement!;
+    for (const pill of Array.from(tagRow.children)) expect(pill.textContent?.trim()).not.toBe('');
+  });
+
+  it('still shows a Repurpose post\'s category label', async () => {
+    await renderHistory([post('rep', 1, { category: 'caption' })]);
+    expect(within(card('rep')).getByTestId('format-pill')).toHaveTextContent('Caption + Tags');
+  });
 });

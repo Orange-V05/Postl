@@ -29,7 +29,7 @@ const PlatformFitBadge: React.FC<PlatformFitBadgeProps> = ({ score, bordered = f
       data-testid="platform-fit-badge"
       data-tone={tone}
       title={PLATFORM_FIT_EXPLANATION}
-      className={`text-xs font-mono font-medium px-2 py-0.5 ${toneClasses[tone]} ${bordered ? `rounded-lg ${borderClasses[tone]}` : 'rounded-md'} ${className}`}
+      className={`whitespace-nowrap text-xs font-mono font-medium px-2 py-0.5 ${toneClasses[tone]} ${bordered ? `rounded-lg ${borderClasses[tone]}` : 'rounded-md'} ${className}`}
     >
       <span aria-hidden="true">Platform Fit {score}</span>
       <span className="sr-only">Platform Fit {score} of 100. {PLATFORM_FIT_EXPLANATION}</span>

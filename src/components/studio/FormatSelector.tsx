@@ -15,6 +15,17 @@ const contentTypes = [
 
 export type ContentType = typeof contentTypes[number]['id'];
 
+// The backend's names for two formats (contentDefinitions.js LEGACY_FORMAT_MAP).
+const FORMAT_ALIASES: Record<string, ContentType> = { outline: 'blog', subject: 'email' };
+
+/** The picker's label for a stored format id ("script" → "Video Script"); unknown ids are shown as stored. */
+export const formatLabel = (id: string | null | undefined): string => {
+  const key = (id || '').trim();
+  if (!key) return '';
+  const canonical = FORMAT_ALIASES[key] || key;
+  return contentTypes.find(t => t.id === canonical)?.label || key;
+};
+
 // The formats each platform accepts (backend contentDefinitions.js PLATFORM_DEFINITIONS, after
 // LEGACY_FORMAT_MAP turns 'blog' into 'outline' and 'email' into 'subject'). The first is the default.
 const PLATFORM_FORMATS: Record<Platform, readonly ContentType[]> = {

@@ -8,6 +8,7 @@ import {
 import { AuthContext } from '../context/AuthContext';
 import { storedPlatformFit } from '../lib/platformFit';
 import PlatformFitBadge from './PlatformFitBadge';
+import { formatLabel } from './studio/FormatSelector';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaHistory, FaCopy, FaClock, FaCheck, FaSearch, FaFilter,
@@ -21,7 +22,10 @@ type PostStatus = 'draft' | 'published' | 'archived';
 interface Post {
   id: string;
   content: string;
-  category: string;
+  /** Format, as Repurpose saves it. */
+  category?: string;
+  /** Format, as the studio saves it. */
+  contentType?: string;
   platform?: string;
   timestamp: any;
   imagePrompt?: string;
@@ -218,7 +222,7 @@ const PostHistory: React.FC = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h3 className="text-xl font-medium text-[var(--text-color)] flex items-center gap-3">
             <FaHistory className="text-accent" />
             CONTENT LIBRARY
@@ -457,16 +461,19 @@ const PostHistory: React.FC = () => {
 
                   <div>
                     {/* Top Row */}
-                    <div className="flex items-center justify-between mb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
                       <div className="flex items-center gap-1.5 flex-wrap ml-5">
                         {post.platform && (
                           <span className="px-2 py-0.5 rounded-md bg-accent/10 border border-accent/15 text-xs text-accent">
                             {platformLabels[post.platform] || post.platform}
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded-md bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--muted-color)]">
-                          {post.category}
-                        </span>
+                        {/* Studio saves the format as contentType, Repurpose as category (spec 017). */}
+                        {formatLabel(post.category || post.contentType) && (
+                          <span data-testid="format-pill" className="px-2 py-0.5 rounded-md bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--muted-color)]">
+                            {formatLabel(post.category || post.contentType)}
+                          </span>
+                        )}
                         {post.tone && (
                           <span className="px-2 py-0.5 rounded-md bg-accent/10 border border-accent/15 text-xs text-accent">
                             {post.tone}
