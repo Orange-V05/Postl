@@ -13,10 +13,20 @@ function withExactlyOneApiSegment(url: URL): string | null {
   return url.toString().replace(/\/+$/, '');
 }
 
-export function validateApiBaseUrl(rawValue: string | undefined, production: boolean): ApiBaseUrlValidationResult {
+/**
+ * `allowRelativeInProduction` is true only when the build sets VITE_ALLOW_RELATIVE_API=true, which
+ * only `scripts/serve-dist.mjs --build` does (spec 009, local CSP test). Vercel never sets it, so a
+ * production deploy still needs a full HTTPS backend URL.
+ */
+export function validateApiBaseUrl(
+  rawValue: string | undefined,
+  production: boolean,
+  allowRelativeInProduction = false,
+): ApiBaseUrlValidationResult {
   const raw = (rawValue || '').trim();
+  const requireAbsolute = production && !allowRelativeInProduction;
   if (!raw) {
-    return production
+    return requireAbsolute
       ? {
         ready: false,
         baseUrl: '',
@@ -31,7 +41,7 @@ export function validateApiBaseUrl(rawValue: string | undefined, production: boo
     if (normalized.split('/').filter(Boolean).filter((part) => part.toLowerCase() === 'api').length > 1) {
       return { ready: false, baseUrl: normalized, code: 'duplicate_api_prefix', error: 'VITE_API_BASE_URL must include exactly one /api segment.' };
     }
-    return production
+    return requireAbsolute
       ? {
         ready: false,
         baseUrl: normalized,

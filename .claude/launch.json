@@ -26,6 +26,12 @@
       "port": 4000
     },
     {
+      "name": "postl-preview-headers",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview:headers", "--", "--build"],
+      "port": 3005
+    },
+    {
       "name": "postl-dev-emulated",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev:emulated:web"],

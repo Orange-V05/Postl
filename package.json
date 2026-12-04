@@ -15,6 +15,7 @@
     "seed:emulator": "cd backend && node --env-file=emulator.env scripts/seed-emulator.mjs --wait",
     "build": "tsc && vite build && node scripts/check-dist-no-emulators.mjs",
     "preview": "vite preview",
+    "preview:headers": "node scripts/serve-dist.mjs --build",
     "test": "vitest",
     "test:unit": "vitest run",
     "test:rules": "firebase emulators:exec --config firebase.rules-test.json --only firestore --project demo-postl-rules \"vitest run --config vitest.rules.config.ts\"",

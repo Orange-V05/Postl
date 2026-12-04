@@ -27,7 +27,11 @@ export class ApiClientError extends Error {
   }
 }
 
-const apiBaseUrlState = validateApiBaseUrl(import.meta.env.VITE_API_BASE_URL, Boolean(import.meta.env.PROD));
+const apiBaseUrlState = validateApiBaseUrl(
+  import.meta.env.VITE_API_BASE_URL,
+  Boolean(import.meta.env.PROD),
+  import.meta.env.VITE_ALLOW_RELATIVE_API === 'true',
+);
 export const apiConfigError = apiBaseUrlState.ready ? '' : apiBaseUrlState.error;
 const API_BASE_URL = apiBaseUrlState.baseUrl;
 

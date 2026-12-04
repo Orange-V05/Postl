@@ -10,6 +10,18 @@ describe('validateApiBaseUrl', () => {
     expect(validateApiBaseUrl('', true)).toMatchObject({ ready: false, code: 'missing' });
   });
 
+  it('spec 009: a production build accepts same-origin /api only with VITE_ALLOW_RELATIVE_API=true', () => {
+    // Without the opt-in (every Vercel build), production validation is unchanged.
+    expect(validateApiBaseUrl('', true, false)).toMatchObject({ ready: false, code: 'missing' });
+    expect(validateApiBaseUrl('/api', true, false)).toMatchObject({ ready: false, code: 'invalid_url' });
+    // With it (scripts/serve-dist.mjs --build), the empty default and a relative path become /api.
+    expect(validateApiBaseUrl('', true, true)).toMatchObject({ ready: true, baseUrl: '/api', code: 'ok' });
+    expect(validateApiBaseUrl('/api/', true, true)).toMatchObject({ ready: true, baseUrl: '/api', code: 'ok' });
+    // It does not loosen absolute URLs: localhost and plain http are still refused.
+    expect(validateApiBaseUrl('http://localhost:4000', true, true)).toMatchObject({ ready: false, code: 'localhost_in_production' });
+    expect(validateApiBaseUrl('http://api.example.com', true, true)).toMatchObject({ ready: false, code: 'insecure_url' });
+  });
+
   it('requires HTTPS in production', () => {
     expect(validateApiBaseUrl('http://api.example.com', true)).toMatchObject({ ready: false, code: 'insecure_url' });
   });
