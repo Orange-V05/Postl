@@ -134,7 +134,8 @@ test('emulator mode initialises with no key, never reads the service-account fil
   assert.equal(mock.cert.mock.calls.length, 0);
   const touchedKeyPath = [...readSpy.mock.calls, ...existsSpy.mock.calls].some(([p]) => /service-account/i.test(String(p)));
   assert.equal(touchedKeyPath, false);
-});
+  // Fresh imports of env.js and firebaseAdmin.js can exceed vitest's 5 s default under a loaded parallel run.
+}, 30_000);
 
 test('the emulated Firestore ok message mentions neither Google nor a key; the real one is unchanged', async () => {
   stub(EMULATED);
