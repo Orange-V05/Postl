@@ -32,6 +32,7 @@ Required Render backend variables:
 - `PROVIDER_CONCURRENCY=1`
 - `USER_DAILY_GENERATION_LIMIT=25`
 - `USER_DAILY_REPURPOSE_LIMIT=10`
+- Optional per-user burst limits (defaults shown): `AI_USER_RATE_WINDOW_MS=60000`, `AI_USER_RATE_MAX=6` (shared by `/generate-post` and `/repurpose`), `VOICE_PROFILE_RATE_MAX=20`. These counts live in the backend process's memory: correct on one Render instance, reset on every restart or deploy, and if the service is ever scaled to N instances the effective limit becomes N times higher. A shared store (Firestore or Redis) would be needed then. They are separate from the daily quota above.
 - Firebase Admin credentials for project `postl-0` via `FIREBASE_SERVICE_ACCOUNT_JSON`, or `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`.
 - `FIREBASE_FIRESTORE_DATABASE_ID=(default)` unless the project uses a named Firestore database. This must match the database configured in Firebase/Google Cloud.
 

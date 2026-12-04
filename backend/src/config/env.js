@@ -60,6 +60,10 @@ const schema = Joi.object({
   PROVIDER_CONCURRENCY: Joi.number().integer().min(1).max(3).default(1),
   RATE_LIMIT_WINDOW_MS: Joi.number().integer().min(1000).default(15 * 60 * 1000),
   RATE_LIMIT_MAX: Joi.number().integer().min(1).default(100),
+  // Per-user burst limits on AI routes (middleware/rateLimit.js userRateLimit), separate from the daily quota.
+  AI_USER_RATE_WINDOW_MS: Joi.number().integer().min(1000).default(60 * 1000),
+  AI_USER_RATE_MAX: Joi.number().integer().min(1).default(6),
+  VOICE_PROFILE_RATE_MAX: Joi.number().integer().min(1).default(20),
 }).unknown(true);
 
 const { value, error } = schema.validate(process.env, { abortEarly: false, convert: true });

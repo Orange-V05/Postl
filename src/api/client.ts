@@ -195,6 +195,14 @@ function describeQuotaExceeded(err: ApiClientError) {
   return `You've used today's quota${limitText}. It resets ${reset} (midnight UTC).`;
 }
 
+/** "in 42 s" for short waits; "in 15 minutes" past 90 s (the per-IP limiter can ask for 900 s). */
+function describeRateLimitWait(seconds?: number) {
+  if (!seconds || seconds <= 0) return 'in a minute';
+  if (seconds <= 90) return `in ${Math.ceil(seconds)} s`;
+  const minutes = Math.ceil(seconds / 60);
+  return `in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
 export function describeApiError(err: unknown, fallback = 'POSTL could not reach the backend. Check that the API server is running.') {
   if (!(err instanceof ApiClientError)) return fallback;
   switch (err.code) {
@@ -208,6 +216,9 @@ export function describeApiError(err: unknown, fallback = 'POSTL could not reach
       return err.message || 'The free AI engine allows one reply about every 45 seconds. Try again shortly.';
     case 'quota_exceeded':
       return describeQuotaExceeded(err);
+    case 'rate_limited':
+      // A short burst limit (per user, or the global per-IP one), not the daily quota (see isQuotaExceeded).
+      return `You're going a little fast. Try again ${describeRateLimitWait(err.retryAfterSeconds)}.`;
     case 'network_unavailable':
       return fallback;
     case 'auth_missing_token':
