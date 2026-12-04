@@ -2,7 +2,8 @@ import React, { useContext, useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { useStore } from "../store/useStore";
-import { LayoutGrid, LogOut, Moon, Sun, Menu, X } from "lucide-react";
+import { Database, LayoutGrid, LogOut, Moon, Sun, Menu, X } from "lucide-react";
+import { flags } from "../config/flags";
 import { motion, AnimatePresence } from "framer-motion";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -99,6 +100,16 @@ const Navbar: React.FC = () => {
                 >
                   {userInitial}
                 </span>
+                {flags.dataControls && (
+                  <Link
+                    to="/account"
+                    aria-label="Your data"
+                    className={`${linkBase} ${isActive("/account") ? linkActive : linkIdle}`}
+                  >
+                    <Database size={16} strokeWidth={1.75} />
+                    <span>Your data</span>
+                  </Link>
+                )}
                 <button onClick={handleLogout} aria-label="Logout" className={`${linkBase} ${linkIdle}`}>
                   <LogOut size={16} strokeWidth={1.75} />
                   <span>Logout</span>
@@ -166,6 +177,11 @@ const Navbar: React.FC = () => {
                   <Link to="/dashboard" className="flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] text-[var(--text-color)] hover:bg-[var(--surface-2)]">
                     <LayoutGrid size={16} strokeWidth={1.75} /> Dashboard
                   </Link>
+                  {flags.dataControls && (
+                    <Link to="/account" className="flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] text-[var(--text-color)] hover:bg-[var(--surface-2)]">
+                      <Database size={16} strokeWidth={1.75} /> Your data
+                    </Link>
+                  )}
                   <button onClick={handleLogout} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] text-[var(--muted-color)] hover:bg-[var(--surface-2)]">
                     <LogOut size={16} strokeWidth={1.75} /> Logout
                   </button>

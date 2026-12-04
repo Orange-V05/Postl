@@ -1,10 +1,40 @@
-import { ApiClientError, apiRequest, describeApiError, isQuotaExceeded } from './client';
+import { ApiClientError, apiRequest, deleteAccount, describeApiError, downloadAccountData, isQuotaExceeded } from './client';
 
 const jsonHeaders = { 'content-type': 'application/json' };
 
 describe('api client', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('downloadAccountData sends the token and returns the file with its server filename', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"format":"postl-export"}', {
+      status: 200,
+      headers: { ...jsonHeaders, 'content-disposition': 'attachment; filename="postl-data-2026-12-04.json"' },
+    }) as any);
+    const { blob, filename } = await downloadAccountData('token-1');
+    expect(filename).toBe('postl-data-2026-12-04.json');
+    expect(await blob.text()).toBe('{"format":"postl-export"}');
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/account\/export$/);
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer token-1');
+  });
+
+  it('downloadAccountData turns an error envelope into an ApiClientError', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: null, error: { code: 'rate_limited', message: 'Slow down', retryable: true } }), {
+      status: 429,
+      headers: { ...jsonHeaders, 'retry-after': '42' },
+    }) as any);
+    await expect(downloadAccountData('token-1')).rejects.toMatchObject({ code: 'rate_limited', status: 429, retryAfterSeconds: 42 });
+  });
+
+  it('deleteAccount sends the fixed confirm string and nothing else', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: { deleted: {}, authDeleted: true }, error: null }), { status: 200, headers: jsonHeaders }) as any);
+    await deleteAccount('token-1');
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/account\/delete$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ confirm: 'DELETE MY ACCOUNT' });
   });
 
   it('returns data from successful envelopes', async () => {

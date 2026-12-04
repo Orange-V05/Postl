@@ -3,6 +3,8 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import App from './App';
 import PrivateRoute from './components/PrivateRoute';
 import { AuthContext } from './context/AuthContext';
+import { flags } from './config/flags';
+import { hasFlashNotice, setFlashNotice } from './lib/flashNotice';
 
 // Routing is what is under test here: the pages are stand-ins, and the
 // stand-ins show the current path so redirects and Back/Forward are visible.
@@ -28,6 +30,7 @@ vi.mock('./pages/home', () => ({ default: () => <Page name="Home" /> }));
 vi.mock('./pages/Login', () => ({ default: () => <Page name="Login" /> }));
 vi.mock('./pages/Signup', () => ({ default: () => <Page name="Signup" /> }));
 vi.mock('./pages/Dashboard', () => ({ default: () => <Page name="Dashboard" /> }));
+vi.mock('./pages/Account', () => ({ default: () => <Page name="Account" /> }));
 
 const signedIn = { user: { uid: 'u1', email: 'a@example.com' }, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn() };
 const signedOut = { ...signedIn, user: null };
@@ -75,6 +78,52 @@ describe('App routes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go forward' }));
     expect(await screen.findByText('Login page')).toBeInTheDocument();
     expect(screen.getByTestId('path')).toHaveTextContent('/login');
+  });
+
+  it('/account does not exist when the dataControls flag is off', async () => {
+    flags.dataControls = false;
+    renderAt('/account');
+    // No route matches: neither the page nor the redirect renders.
+    await screen.findByText('POSTL');
+    expect(screen.queryByText('Account page')).not.toBeInTheDocument();
+  });
+
+  it('/account renders the "Your data" page for a signed-in user when the flag is on', async () => {
+    flags.dataControls = true;
+    try {
+      renderAt('/account');
+      expect(await screen.findByText('Account page')).toBeInTheDocument();
+    } finally {
+      flags.dataControls = false;
+    }
+  });
+
+  it('signed out, /account redirects to /login when the flag is on', async () => {
+    flags.dataControls = true;
+    try {
+      renderAt('/account', signedOut);
+      expect(await screen.findByText('Login page')).toBeInTheDocument();
+    } finally {
+      flags.dataControls = false;
+    }
+  });
+
+  it('shows a flash notice once on "/", then removes it so a reload does not show it again', async () => {
+    setFlashNotice('Your account and all your POSTL data were deleted.');
+    const first = renderAt('/', signedOut);
+    expect(await screen.findByRole('status')).toHaveTextContent('Your account and all your POSTL data were deleted.');
+    expect(hasFlashNotice()).toBe(false);
+    first.unmount();
+    renderAt('/', signedOut);
+    await screen.findByText('Home page');
+    expect(screen.queryByText('Your account and all your POSTL data were deleted.')).not.toBeInTheDocument();
+  });
+
+  it('a signed-out user on a private route goes to "/" while a flash notice waits', async () => {
+    setFlashNotice('Your account and all your POSTL data were deleted.');
+    renderAt('/dashboard', signedOut);
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Your account and all your POSTL data were deleted.');
   });
 
   it('signed in, the nav Dashboard link opens the dashboard', async () => {

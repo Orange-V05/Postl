@@ -229,6 +229,56 @@ export function describeApiError(err: unknown, fallback = 'POSTL could not reach
   }
 }
 
+/** Spec 012: the export is a file, not a { data, error } envelope; errors still come back as an envelope. */
+export async function downloadAccountData(token: string | null, timeoutMs = 60000): Promise<{ blob: Blob; filename: string }> {
+  const requestId = crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+  if (apiConfigError) {
+    throw new ApiClientError(503, { code: 'api_not_configured', message: apiConfigError, requestId, retryable: false });
+  }
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const headers = new Headers({ 'x-request-id': requestId });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  try {
+    const response = await fetch(`${API_BASE_URL}/account/export`, { method: 'GET', headers, signal: controller.signal, cache: 'no-store' });
+    if (!response.ok) {
+      let error: NonNullable<ApiEnvelope<unknown>['error']> = { code: 'http_error', message: `Request failed with ${response.status}`, requestId, retryable: response.status >= 500 };
+      try {
+        const envelope = (await response.json()) as ApiEnvelope<unknown>;
+        if (envelope?.error) error = { ...envelope.error, requestId: envelope.error.requestId || requestId };
+      } catch {
+        // Not JSON: keep the generic error.
+      }
+      error.retryAfterSeconds ||= Number(response.headers.get('retry-after') || '') || undefined;
+      throw new ApiClientError(response.status, error);
+    }
+    const disposition = response.headers.get('content-disposition') || '';
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match?.[1] || `postl-data-${new Date().toISOString().slice(0, 10)}.json`;
+    const blob = await response.blob();
+    return { blob, filename };
+  } catch (err: any) {
+    if (err instanceof ApiClientError) throw err;
+    if (err?.name === 'AbortError') throw new ApiClientError(408, { code: 'request_timeout', message: 'The download took too long. Try again.', requestId, retryable: true });
+    if (err instanceof TypeError) throw new ApiClientError(0, { code: 'network_unavailable', message: 'POSTL could not reach the backend API.', requestId, retryable: true });
+    throw err;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+export interface AccountDeleteResult {
+  deleted: Record<'posts' | 'brands' | 'campaigns' | 'feedback' | 'usageQuotas' | 'users', number>;
+  authDeleted: boolean;
+}
+
+/** The server requires exactly this confirm string; the user types DELETE in the dialog. */
+export const ACCOUNT_DELETE_CONFIRM = 'DELETE MY ACCOUNT';
+
+export function deleteAccount(token: string | null, timeoutMs = 120000) {
+  return apiRequest<AccountDeleteResult>('/account/delete', { method: 'POST', token, timeoutMs, body: JSON.stringify({ confirm: ACCOUNT_DELETE_CONFIRM }) });
+}
+
 export function sendFeedback(token: string | null, body: { type: 'like' | 'dislike' | 'bug' | 'idea' | 'general'; message?: string; rating?: number; variantId?: string; requestId?: string }) {
   return apiRequest<{ id: string; accepted: boolean }>('/feedback', { method: 'POST', token, timeoutMs: 15000, body: JSON.stringify(body) });
 }

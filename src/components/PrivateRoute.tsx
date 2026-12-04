@@ -1,6 +1,7 @@
 import React, { useContext, ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
+import { hasFlashNotice } from "../lib/flashNotice";
 
 interface PrivateRouteProps {
   children: ReactNode;
@@ -22,6 +23,8 @@ export default function PrivateRoute({ children }: PrivateRouteProps) {
   }
 
   if (!user) {
+    // Just signed out after deleting the account: go home, where App shows the notice.
+    if (hasFlashNotice()) return <Navigate to="/" replace />;
     // Not logged in, redirect to login
     return <Navigate to="/login" replace />;
   }
