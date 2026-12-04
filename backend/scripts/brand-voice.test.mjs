@@ -41,6 +41,33 @@ test('resolveVoiceProfile reuses a fresh stored profile and recompiles a stale o
   assert.equal(fresh.sampleCount, 5);
 });
 
+// Spec 018: profiles stored before the split fix (voice-v0) are rebuilt on next use.
+test('resolveVoiceProfile recompiles a stored voice-v0 profile instead of returning it', () => {
+  const current = buildVoiceProfile(brand);
+  assert.equal(current.version, 'voice-v1');
+  // Same samples and even the current hash: the version alone must force a recompile.
+  const stored = { ...current, version: 'voice-v0', marker: 'stored' };
+  const resolved = resolveVoiceProfile({ ...brand, voiceProfile: stored });
+  assert.equal(resolved.marker, undefined);
+  assert.equal(resolved.version, 'voice-v1');
+  assert.deepEqual(resolved, current);
+});
+
+const paragraphBrand = {
+  ...brand,
+  sampleContent: [
+    'We roasted on Monday. It ships Tuesday.\n\nYou drink it by Friday, while it is still fresh.',
+    'Our Ethiopian lot costs us $4.10 a pound at the farm gate.\n\nWe print that on the bag.',
+    'No blends hiding cheap beans.\n\nJust one farm, one roast date, one honest price.',
+  ].join('\n---\n'),
+};
+
+test('buildVoiceProfile counts posts with paragraphs once when --- separates them', () => {
+  const profile = buildVoiceProfile(paragraphBrand);
+  assert.equal(profile.sampleCount, 3);
+  assert.equal(profile.confidence, 'medium');
+});
+
 test('attachVoiceMatch leaves unbranded results untouched', () => {
   const data = { requestId: 'r', variants: [{ id: 'v1', content: 'Hello there, this is a draft.' }] };
   assert.equal(attachVoiceMatch(data, null), data);
@@ -94,6 +121,18 @@ test('POST /brands/:id/voice-profile stores the compiled profile for the owner',
   assert.equal(body.data.reason, null);
   assert.equal(firestore.updates.length, 1);
   assert.equal(firestore.updates[0].patch.voiceProfile.sourceHash, voiceSourceHash(brand));
+});
+
+test('POST /brands/:id/voice-profile uses the --- split and replaces a stored voice-v0 profile', async () => {
+  const old = { ...buildVoiceProfile(paragraphBrand), version: 'voice-v0', sampleCount: 6, confidence: 'medium' };
+  const firestore = fakeFirestore({ 'brands/b1': { ...paragraphBrand, voiceProfile: old } });
+  const { body, error } = await call(firestore);
+  assert.equal(error, undefined);
+  assert.equal(body.data.voiceProfile.sampleCount, 3);
+  assert.equal(body.data.voiceProfile.confidence, 'medium');
+  assert.equal(body.data.voiceProfile.version, 'voice-v1');
+  assert.equal(firestore.updates[0].patch.voiceProfile.version, 'voice-v1');
+  assert.equal(firestore.updates[0].patch.voiceProfile.sampleCount, 3);
 });
 
 test('POST /brands/:id/voice-profile clears the profile when there are no samples', async () => {

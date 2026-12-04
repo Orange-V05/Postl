@@ -59,6 +59,27 @@ test('a post with a brand gets a Voice Match score, notes and what it measures',
   assert.equal('voiceProfile' in state.lastRequest, false);
 });
 
+// Spec 018: posts with paragraphs, separated by ---, are three samples (medium), not six.
+test('a voice whose posts have paragraphs still gets Voice Match, from three samples', async () => {
+  const brand = {
+    brandName: 'Harbour Coffee',
+    sampleContent: [
+      'We roasted on Monday. It ships Tuesday.\n\nYou drink it by Friday, while it is still fresh.',
+      'No blends hiding cheap beans.\n\nJust one farm, one roast date, one honest price.',
+      'Grind right before you brew.\n\nIt makes more difference than any gadget.',
+    ].join('\n---\n'),
+  };
+  const voiceProfile = buildVoiceProfile(brand);
+  assert.equal(voiceProfile.sampleCount, 3);
+  state.context = { brand: { brandName: brand.brandName }, voiceProfile };
+  const json = await run({ brandProfileId: 'b1' });
+  const match = json.data.variants[0].voiceMatch;
+  assert.ok(Number.isInteger(match.score) && match.score >= 0 && match.score <= 100);
+  assert.equal(match.confidence, 'medium');
+  assert.equal(match.profileVersion, 'voice-v1');
+  assert.equal('voiceProfile' in state.lastRequest, false);
+});
+
 test('a brand without writing samples generates normally with no score', async () => {
   state.context = { brand: { brandName: 'No Samples Co' }, voiceProfile: null };
   const json = await run({ brandProfileId: 'b1' });
