@@ -10,6 +10,10 @@ const logger = createLogger('firebase-admin');
 let initialized = false;
 let unavailableReason = '';
 let projectId = '';
+let emulated = false;
+
+export const FIRESTORE_CHECK_OK_REAL = 'Firestore check ok: Google accepted the service-account key';
+export const FIRESTORE_CHECK_OK_EMULATED = 'Firestore check ok: the local Firestore emulator answered';
 
 function parseServiceAccount() {
   const inlineJson = env.FIREBASE_SERVICE_ACCOUNT_JSON || env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -39,6 +43,26 @@ export function initializeFirebaseAdmin() {
     return getFirebaseAdminState();
   }
 
+  if (env.firebaseEmulators) {
+    // Local emulators only (env.js refuses this in production). No key is read: the Admin SDK
+    // talks to the hosts in FIREBASE_AUTH_EMULATOR_HOST and FIRESTORE_EMULATOR_HOST.
+    try {
+      admin.initializeApp({ projectId: env.FIREBASE_EMULATOR_PROJECT_ID });
+      initialized = true;
+      emulated = true;
+      projectId = env.FIREBASE_EMULATOR_PROJECT_ID;
+      unavailableReason = '';
+      logger.warn(`Firebase Admin is using the local emulators (project ${projectId}, auth ${env.firebaseAuthEmulatorHost}, firestore ${env.firestoreEmulatorHost}). ID tokens are not signature-checked. Never use this in production.`);
+    } catch (err) {
+      initialized = false;
+      emulated = false;
+      projectId = '';
+      unavailableReason = err.message || 'firebase_admin_initialization_failed';
+      logger.warn('Firebase Admin unavailable; protected routes will fail closed.', { reason: unavailableReason });
+    }
+    return getFirebaseAdminState();
+  }
+
   try {
     const serviceAccount = parseServiceAccount();
     if (!serviceAccount?.project_id || !serviceAccount?.private_key || !serviceAccount?.client_email) {
@@ -64,7 +88,7 @@ export function initializeFirebaseAdmin() {
 }
 
 export function getFirebaseAdminState() {
-  return { initialized, unavailableReason, projectId };
+  return { initialized, unavailableReason, projectId, emulated };
 }
 
 export function getFirebaseAdmin() {
@@ -169,7 +193,7 @@ async function performFirestoreCheck({ timeoutMs, firestore, log, adminState }) 
     firestoreCheck = { status: 'error', code: firestoreCheckCode(outcome.error), checkedAt, ms };
   } else {
     firestoreCheck = { status: 'ok', code: null, checkedAt, ms };
-    log.info('Firestore check ok: Google accepted the service-account key', { projectId: projectIdForLog, databaseId, ms });
+    log.info(state.emulated ? FIRESTORE_CHECK_OK_EMULATED : FIRESTORE_CHECK_OK_REAL, { projectId: projectIdForLog, databaseId, ms });
     return getFirestoreCheckState();
   }
 

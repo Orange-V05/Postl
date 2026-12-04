@@ -24,6 +24,10 @@ const schema = Joi.object({
   FIREBASE_CLIENT_EMAIL: Joi.string().allow('').default(''),
   FIREBASE_PRIVATE_KEY: Joi.string().allow('').default(''),
   FIREBASE_FIRESTORE_DATABASE_ID: Joi.string().trim().default('(default)'),
+  // Local QA only (backend/emulator.env). Refused in production below.
+  FIREBASE_EMULATORS: Joi.boolean().truthy('true').falsy('false').default(false),
+  FIREBASE_EMULATOR_PROJECT_ID: Joi.string().trim().pattern(/^demo-[a-z0-9-]+$/).default('demo-postl')
+    .messages({ 'string.pattern.base': 'FIREBASE_EMULATOR_PROJECT_ID must start with "demo-" so the emulators can never reach a real project' }),
   AI_PRIMARY_PROVIDER: Joi.string().valid('pollinations', 'ollama', 'openrouter', 'huggingface').allow('').default(''),
   AI_FALLBACK_PROVIDERS: Joi.string().allow('').default(''),
   POLLINATIONS_URL: Joi.string().uri({ scheme: ['http', 'https'] }).default('https://text.pollinations.ai/openai'),
@@ -64,6 +68,30 @@ if (error) {
   throw new Error(`Invalid backend environment: ${message}`);
 }
 
+// With FIREBASE_AUTH_EMULATOR_HOST set, the Admin SDK's verifyIdToken does not check token signatures.
+// A production server with any emulator variable could accept forged tokens, so it must not start.
+// Not trimmed: the SDKs treat any non-empty value (even " ") as "use the emulator", so we must too.
+const authEmulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || '';
+const firestoreEmulatorHost = process.env.FIRESTORE_EMULATOR_HOST || '';
+if (value.NODE_ENV === 'production') {
+  const present = [
+    value.FIREBASE_EMULATORS && 'FIREBASE_EMULATORS',
+    authEmulatorHost && 'FIREBASE_AUTH_EMULATOR_HOST',
+    firestoreEmulatorHost && 'FIRESTORE_EMULATOR_HOST',
+  ].filter(Boolean);
+  if (present.length > 0) {
+    throw new Error(`Firebase emulator settings are not allowed in production. Remove ${present.join(', ')} from the environment.`);
+  }
+}
+if (value.FIREBASE_EMULATORS && (!authEmulatorHost || !firestoreEmulatorHost)) {
+  const missing = [!authEmulatorHost && 'FIREBASE_AUTH_EMULATOR_HOST', !firestoreEmulatorHost && 'FIRESTORE_EMULATOR_HOST'].filter(Boolean);
+  throw new Error(`FIREBASE_EMULATORS=true needs both emulator hosts. Set ${missing.join(' and ')}, or remove FIREBASE_EMULATORS.`);
+}
+if (!value.FIREBASE_EMULATORS && (authEmulatorHost || firestoreEmulatorHost)) {
+  const set = [authEmulatorHost && 'FIREBASE_AUTH_EMULATOR_HOST', firestoreEmulatorHost && 'FIRESTORE_EMULATOR_HOST'].filter(Boolean);
+  throw new Error(`${set.join(' and ')} ${set.length > 1 ? 'are' : 'is'} set without FIREBASE_EMULATORS=true. Remove it, or start the backend with backend/emulator.env.`);
+}
+
 const origins = value.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
 if (value.NODE_ENV === 'production' && origins.length === 0) {
   throw new Error('ALLOWED_ORIGINS must be set explicitly in production when credentials are enabled.');
@@ -86,6 +114,9 @@ export const env = Object.freeze({
   fallbackProviders,
   isProduction: value.NODE_ENV === 'production',
   isDevelopment: value.NODE_ENV !== 'production',
+  firebaseEmulators: Boolean(value.FIREBASE_EMULATORS),
+  firebaseAuthEmulatorHost: authEmulatorHost,
+  firestoreEmulatorHost,
 });
 
 if (!env.isProduction) {

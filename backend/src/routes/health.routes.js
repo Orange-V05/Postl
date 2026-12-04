@@ -50,6 +50,7 @@ router.get('/ready', async (_req, res) => {
         ready: firebase.initialized,
         code: firebase.initialized ? 'ok' : (firebase.unavailableReason || 'firebase_admin_not_configured'),
         projectId: firebase.projectId || null,
+        emulated: Boolean(firebase.emulated),
       },
       firestore: {
         ready: firestoreCheck.status === 'ok',
