@@ -18,10 +18,10 @@ const renderWithAuth = (ui: JSX.Element) => render(<AuthContext.Provider value={
 describe('BrandVoiceForm field limits', () => {
   it('caps every field at its firestore.rules limit and counts sample characters', async () => {
     renderWithAuth(<BrandVoiceForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Create First Profile/ }));
-    await screen.findByPlaceholderText('The name of this brand voice profile');
+    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    await screen.findByPlaceholderText(/Whose voice is this/);
 
-    expect(screen.getByPlaceholderText('The name of this brand voice profile')).toHaveAttribute('maxLength', String(BRAND_LIMITS.brandName));
+    expect(screen.getByPlaceholderText(/Whose voice is this/)).toHaveAttribute('maxLength', String(BRAND_LIMITS.brandName));
     expect(screen.getByPlaceholderText('e.g. SaaS, fitness, fintech, lifestyle')).toHaveAttribute('maxLength', String(BRAND_LIMITS.industry));
     const sample = screen.getByPlaceholderText(/Paste 3–10 representative posts/);
     expect(sample).toHaveAttribute('maxLength', String(BRAND_LIMITS.sampleContent));

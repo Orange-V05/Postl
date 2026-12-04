@@ -15,7 +15,7 @@ const tabs = [
   { id: "generate" as const, label: "Studio", icon: PenLine },
   { id: "history" as const, label: "Library", icon: Library },
   { id: "repurpose" as const, label: "Repurpose", icon: Repeat2 },
-  { id: "brand" as const, label: "Brand", icon: Fingerprint },
+  { id: "brand" as const, label: "Your Voice", icon: Fingerprint },
   { id: "campaign" as const, label: "Campaign", icon: Target },
   { id: "analytics" as const, label: "Analytics", icon: BarChart3 },
 ];

@@ -1,3 +1,4 @@
+// Brands are shown to users as "Your Voice"; identifiers and the `brands` collection keep the old name.
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../../context/AuthContext';
 import { db } from '../../firebase';
@@ -119,10 +120,10 @@ const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {brands.length > 0 && (
         <label className="block">
-          <span className="mb-2 ml-1 block text-xs text-[var(--muted-color)]">Brand voice</span>
-          <select aria-label="Brand voice" className={selectClass} value={brandId} onChange={(e) => emit(e.target.value, campaignId)}>
-            <option value="">None</option>
-            {brands.map((b) => <option key={b.id} value={b.id}>{b.brandName || 'Untitled brand'}</option>)}
+          <span className="mb-2 ml-1 block text-xs text-[var(--muted-color)]">Voice</span>
+          <select aria-label="Voice" className={selectClass} value={brandId} onChange={(e) => emit(e.target.value, campaignId)}>
+            <option value="">None (no Voice Match)</option>
+            {brands.map((b) => <option key={b.id} value={b.id}>{b.brandName || 'Untitled voice'}</option>)}
           </select>
         </label>
       )}

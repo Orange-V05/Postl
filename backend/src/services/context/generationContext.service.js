@@ -62,10 +62,10 @@ export async function loadOwned({ firestore, collection, id, uid, notFoundCode, 
 export async function loadGenerationContext({ uid, brandProfileId, campaignId, requestId, firestore = getFirebaseFirestore() }) {
   if (!brandProfileId && !campaignId) return {};
   if (!uid) throw new ApiError('authentication_required', 'Authentication is required for AI requests.', 401, false);
-  if (!firestore) throw new ApiError('context_unavailable', 'Brand and campaign profiles are unavailable because Firebase Admin is not configured.', 503, true);
+  if (!firestore) throw new ApiError('context_unavailable', 'Voices and campaigns are unavailable because Firebase Admin is not configured.', 503, true);
 
   const [brandDoc, campaignDoc] = await Promise.all([
-    brandProfileId ? loadOwned({ firestore, collection: 'brands', id: brandProfileId, uid, notFoundCode: 'brand_not_found', label: 'brand voice', requestId }) : null,
+    brandProfileId ? loadOwned({ firestore, collection: 'brands', id: brandProfileId, uid, notFoundCode: 'brand_not_found', label: 'voice', requestId }) : null,
     campaignId ? loadOwned({ firestore, collection: 'campaigns', id: campaignId, uid, notFoundCode: 'campaign_not_found', label: 'campaign', requestId }) : null,
   ]);
 

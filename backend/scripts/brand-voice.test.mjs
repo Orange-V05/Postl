@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { attachVoiceMatch, buildVoiceProfile, resolveVoiceProfile, splitVocabulary, voiceSourceHash, VOICE_MATCH_MEASURES } from '../src/services/voice/brandVoice.service.js';
 import { compileBrandVoice } from '../src/controllers/brandVoice.controller.js';
+import { loadGenerationContext } from '../src/services/context/generationContext.service.js';
 
 const brand = {
   userId: 'u1',
@@ -111,4 +112,26 @@ test('POST /brands/:id/voice-profile hides other users\' brands and rejects bad 
   const bad = await call(firestore, { brandId: '../users/u1' });
   assert.equal(bad.error.code, 'validation_error');
   assert.equal(firestore.updates.length, 0);
+});
+
+// Spec 021: users see brands as "Your Voice", so messages that can reach the Studio never say "brand".
+// The error codes (brand_not_found, context_unavailable) stay as they are.
+test('voice error messages users can see never say "brand"', async () => {
+  const failing = { collection: () => ({ doc: () => ({ async get() { throw Object.assign(new Error('down'), { code: 'unavailable' }); } }) }) };
+  const errors = [
+    (await call(fakeFirestore({ 'brands/b1': brand }), { uid: 'someone-else' })).error,
+    (await call(failing)).error,
+    (await call(null)).error,
+  ];
+  for (const args of [
+    { firestore: fakeFirestore({}), brandProfileId: 'b1' },
+    { firestore: failing, brandProfileId: 'b1' },
+    { firestore: null, brandProfileId: 'b1' },
+  ]) {
+    errors.push(await loadGenerationContext({ uid: 'u1', requestId: 'req', ...args }).then(() => null, (err) => err));
+  }
+  assert.deepEqual(errors.map((e) => e?.code), ['brand_not_found', 'context_unavailable', 'context_unavailable', 'brand_not_found', 'context_unavailable', 'context_unavailable']);
+  assert.equal(errors[0].message, 'That voice was not found. Pick another one or clear the selection.');
+  assert.equal(errors[1].message, 'Your voice could not be loaded. Please try again.');
+  for (const err of errors) assert.doesNotMatch(err.message, /brand/i);
 });

@@ -148,7 +148,7 @@ export function scoreVoiceMatch(draft, profile) {
           ? `Runs ${g.direction === 'more' ? 'longer' : 'shorter'} than your posts (${g.draft} vs ${g.yours} ${g.unit}).`
           : `Uses ${g.direction} ${g.label} than you (${g.draft} vs ${g.yours} ${g.unit}).`
   ));
-  if (avoidHits.length) notes.unshift(`Contains words your brand avoids: ${avoidHits.join(', ')}.`);
+  if (avoidHits.length) notes.unshift(`Contains words you avoid: ${avoidHits.join(', ')}.`);
 
   const final = Math.max(0, Math.min(100, Math.round(score)));
   return {

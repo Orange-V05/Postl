@@ -23,7 +23,7 @@ vi.mock('../store/useStore', () => ({
 // The other tabs are stand-ins: these tests are about the studio surviving a visit to them.
 vi.mock('../components/PostHistory', () => ({ default: () => <p>Library panel</p> }));
 vi.mock('../components/RepurposeStudio', () => ({ default: () => <p>Repurpose panel</p> }));
-vi.mock('../components/BrandVoiceForm', () => ({ default: () => <p>Brand panel</p> }));
+vi.mock('../components/BrandVoiceForm', () => ({ default: () => <p>Your Voice panel</p> }));
 vi.mock('../components/CampaignForm', () => ({ default: () => <p>Campaign panel</p> }));
 
 const DRAFT = 'Our first roast ships Wednesday.';
@@ -105,23 +105,23 @@ describe('the studio reloads brands and campaigns when it is shown again', () =>
     load.mockImplementation(async (_db, name) => (name === 'brands' ? brands : []) as any);
 
     await renderDashboard();
-    const select = await screen.findByRole('combobox', { name: 'Brand voice' }) as HTMLSelectElement;
+    const select = await screen.findByRole('combobox', { name: 'Voice' }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'b1' } });
     expect(select.value).toBe('b1');
 
-    // A brand is created in the Brand tab.
-    await openTab('Brand');
+    // A brand is created in the Your Voice tab.
+    await openTab('Your Voice');
     brands = [{ id: 'b1', brandName: 'Roastery' }, { id: 'b2', brandName: 'Bakery' }];
     await openTab('Studio');
     expect(await screen.findByRole('option', { name: 'Bakery' })).toBeInTheDocument();
-    expect((screen.getByRole('combobox', { name: 'Brand voice' }) as HTMLSelectElement).value).toBe('b1');
+    expect((screen.getByRole('combobox', { name: 'Voice' }) as HTMLSelectElement).value).toBe('b1');
 
     // The selected brand is deleted.
-    await openTab('Brand');
+    await openTab('Your Voice');
     brands = [{ id: 'b2', brandName: 'Bakery' }];
     await openTab('Studio');
     await waitFor(() => expect(screen.queryByRole('option', { name: 'Roastery' })).not.toBeInTheDocument());
-    expect((screen.getByRole('combobox', { name: 'Brand voice' }) as HTMLSelectElement).value).toBe('');
+    expect((screen.getByRole('combobox', { name: 'Voice' }) as HTMLSelectElement).value).toBe('');
     load.mockImplementation(async () => []);
   });
 });

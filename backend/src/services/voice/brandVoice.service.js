@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { compileVoice, scoreVoiceMatch, splitSamples, VOICE_PROFILE_VERSION } from './voiceProfile.js';
 
 // Shown next to every Voice Match score so it is clear what it measures and what it does not.
-export const VOICE_MATCH_MEASURES = "How closely this draft's style matches the brand's writing samples: sentence length, reading ease, punctuation, pronouns, emoji, hashtags and length, plus the brand's words to avoid. It does not predict reach or engagement.";
+export const VOICE_MATCH_MEASURES = "How closely this draft's style matches your writing samples: sentence length, reading ease, punctuation, pronouns, emoji, hashtags and length, plus your words to avoid. It does not predict reach or engagement.";
 
 /** Brand vocabulary fields are free text; accept commas, semicolons or new lines between entries. */
 export function splitVocabulary(text) {

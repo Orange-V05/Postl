@@ -1,3 +1,4 @@
+// Brands are shown to users as "Your Voice"; identifiers and the `brands` collection keep the old name.
 import React, { useContext, useState, useEffect, useCallback } from 'react';
 import {
   addDoc, collection, serverTimestamp,
@@ -37,12 +38,12 @@ const empty: BrandProfile = {
 };
 
 const fields: { key: keyof typeof BRAND_LIMITS; label: string; hint: string; textarea?: boolean }[] = [
-  { key: 'brandName', label: 'Brand Name', hint: 'The name of this brand voice profile' },
-  { key: 'description', label: 'Brand Description', hint: 'What does this brand do and stand for?' },
+  { key: 'brandName', label: 'Voice name', hint: "Whose voice is this? For example 'Me' or a client's name" },
+  { key: 'description', label: 'About this voice', hint: 'What do you (or this client) do and stand for?' },
   { key: 'audience', label: 'Target Audience', hint: 'Who are you speaking to? Age, interests, role' },
   { key: 'industry', label: 'Industry / Niche', hint: 'e.g. SaaS, fitness, fintech, lifestyle' },
   { key: 'vocabularyUse', label: 'Vocabulary to Use', hint: 'Preferred words, phrases, power words' },
-  { key: 'vocabularyAvoid', label: 'Vocabulary to Avoid', hint: 'Off-brand words or phrases to never use' },
+  { key: 'vocabularyAvoid', label: 'Words to avoid', hint: 'Words or phrases this voice never uses' },
   { key: 'ctaStyle', label: 'CTA Style', hint: 'e.g. "Start free", "Join the movement", "Book a demo"' },
   { key: 'complianceNotes', label: 'Compliance Notes', hint: 'Legal / regulatory disclaimers or restrictions' },
   { key: 'sampleContent', label: 'Sample Content', hint: 'Paste 3–10 representative posts, separated by a blank line', textarea: true },
@@ -120,11 +121,11 @@ export default function BrandVoiceForm() {
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!auth?.user || !db) {
-      setStatus({ type: 'error', message: 'Firebase is not configured. Brand profiles cannot be saved.' });
+      setStatus({ type: 'error', message: "POSTL can't save voices right now: Firebase is not configured." });
       return;
     }
     if (!form.brandName.trim()) {
-      setStatus({ type: 'error', message: 'Brand Name is required.' });
+      setStatus({ type: 'error', message: 'Give this voice a name.' });
       return;
     }
 
@@ -151,11 +152,11 @@ export default function BrandVoiceForm() {
       let brandId = selected?.id;
       if (brandId) {
         await withFirestoreTimeout(updateDoc(doc(db, 'brands', brandId), payload));
-        setStatus({ type: 'success', message: `"${form.brandName}" updated.` });
+        setStatus({ type: 'success', message: `Voice "${payload.brandName}" saved.` });
       } else {
         const ref = await withFirestoreTimeout(addDoc(collection(db, 'brands'), { ...payload, createdAt: serverTimestamp() }));
         brandId = ref.id;
-        setStatus({ type: 'success', message: `"${form.brandName}" profile created.` });
+        setStatus({ type: 'success', message: `Voice "${payload.brandName}" saved.` });
       }
       await compileVoiceProfile(brandId);
       await fetchProfiles();
@@ -190,15 +191,15 @@ export default function BrandVoiceForm() {
         <div className="glass-panel rounded-2xl p-5">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <p className="text-xs font-medium text-accent mb-1">Brand Voice DNA</p>
-              <h3 className="font-display text-lg font-medium text-[var(--text-color)]">Profiles</h3>
+              <p className="text-xs font-medium text-accent mb-1">Your Voice</p>
+              <h3 className="font-display text-lg font-medium text-[var(--text-color)]">Your voices</h3>
             </div>
             <motion.button
               onClick={startNew}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-accent text-on-accent text-xs font-medium "
             >
               <FaPlus size={9} />
-              New
+              Add a voice
             </motion.button>
           </div>
 
@@ -211,8 +212,8 @@ export default function BrandVoiceForm() {
               <div className="w-12 h-12 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] flex items-center justify-center mx-auto mb-3">
                 <FaFingerprint className="text-[var(--muted-color)] text-lg" />
               </div>
-              <p className="text-xs font-medium text-[var(--muted-color)]">No profiles yet</p>
-              <p className="text-xs text-[var(--muted-color)] mt-1 opacity-70">Create your first brand voice</p>
+              <p className="text-xs font-medium text-[var(--muted-color)]">No voices yet</p>
+              <p className="text-xs text-[var(--muted-color)] mt-1 opacity-70">Add your own voice, or one for a client</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -233,7 +234,7 @@ export default function BrandVoiceForm() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-[var(--text-color)] truncate">
-                          {profile.brandName || 'Untitled Profile'}
+                          {profile.brandName || 'Untitled voice'}
                         </p>
                         {profile.industry && (
                           <p className="text-xs text-[var(--muted-color)] mt-0.5 truncate">
@@ -319,10 +320,10 @@ export default function BrandVoiceForm() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs font-medium text-accent mb-1">
-                    {selected?.id ? 'Edit Profile' : 'New Profile'}
+                    {selected?.id ? 'Edit voice' : 'New voice'}
                   </p>
                   <h3 className="font-display text-2xl font-medium text-[var(--text-color)]">
-                    {selected?.brandName || 'Brand Voice DNA'}
+                    {selected?.brandName || 'Your voice'}
                   </h3>
                   <p className="mt-1.5 text-sm text-[var(--muted-color)]">
                     Build an editable voice profile. POSTL stores structured guidance, not unquestionable truth.
@@ -400,7 +401,7 @@ export default function BrandVoiceForm() {
                   ) : (
                     <FaSave size={12} />
                   )}
-                  {saving ? 'Saving...' : selected?.id ? 'Update Profile' : 'Save Profile'}
+                  {saving ? 'Saving...' : selected?.id ? 'Update voice' : 'Save voice'}
                 </motion.button>
                 <button type="button" onClick={cancel} className="px-4 py-3 rounded-xl border border-[var(--input-border)] text-[var(--muted-color)] text-xs font-medium hover:text-[var(--text-color)] hover:border-accent/20 transition-colors">
                   Cancel
@@ -423,12 +424,12 @@ export default function BrandVoiceForm() {
                 <FaFingerprint className="text-3xl text-accent" />
               </motion.div>
               <h3 className="font-display text-xl font-medium text-[var(--text-color)] mb-3">
-                {profiles.length > 0 ? 'Select a Profile' : 'Build Your Brand DNA'}
+                {profiles.length > 0 ? 'Pick a voice' : 'Your voice'}
               </h3>
               <p className="text-[var(--muted-color)] text-sm max-w-sm leading-relaxed mb-6">
                 {profiles.length > 0
-                  ? 'Click a profile on the left to view or edit it, or create a new one.'
-                  : 'Define your brand voice, audience, vocabulary, and content style. POSTL uses this to generate content that sounds authentically like you.'}
+                  ? 'Click a voice on the left to view or edit it, or add a new one.'
+                  : 'Paste a few of your posts and describe your audience and the words you use. POSTL uses this to write drafts that sound like you.'}
               </p>
               {profiles.length === 0 && (
                 <motion.button
@@ -436,7 +437,7 @@ export default function BrandVoiceForm() {
                   className="px-6 py-3 rounded-xl bg-accent text-on-accent text-xs font-medium flex items-center gap-2"
                 >
                   <FaPlus size={10} />
-                  Create First Profile
+                  Add your first voice
                 </motion.button>
               )}
             </motion.div>

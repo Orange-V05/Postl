@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { compileVoice, scoreVoiceMatch, splitSamples } from '../src/services/voice/voiceProfile.js';
+import { VOICE_MATCH_MEASURES } from '../src/services/voice/brandVoice.service.js';
 
 // Voice A: a dry, first-person founder. Short sentences, no emoji, ends on a question.
 const founder = [
@@ -36,5 +37,9 @@ assert.ok(scoreVoiceMatch(drafts.inVoiceB, voiceB).score > scoreVoiceMatch(draft
 assert.ok(scoreVoiceMatch(drafts.inVoiceA, voiceA).score >= 70);
 assert.ok(scoreVoiceMatch(drafts.genericAI, voiceA).score < 50, 'generic AI copy should read as off-voice');
 assert.deepEqual(scoreVoiceMatch(drafts.genericAI, voiceA).avoidHits, ['synergy', 'game-changer']);
+// Users see the brand as "Your Voice" (spec 021): the note and the measures line say "you", never "brand".
+assert.equal(scoreVoiceMatch(drafts.genericAI, voiceA).notes[0], 'Contains words you avoid: synergy, game-changer.');
+assert.ok(VOICE_MATCH_MEASURES.includes('does not predict reach or engagement'));
+assert.ok(!/brand/i.test(VOICE_MATCH_MEASURES), 'VOICE_MATCH_MEASURES must not say "brand"');
 assert.equal(splitSamples('first sample is long enough here\n\n---\n\nsecond sample is long enough too').length, 2);
 console.log('\nall assertions passed');

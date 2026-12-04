@@ -2,7 +2,7 @@ import React from 'react';
 import type { VoiceMatch } from '../../api/client';
 
 const labels: Record<VoiceMatch['label'], string> = {
-  'sounds-like-you': 'Sounds like your brand',
+  'sounds-like-you': 'Sounds like you',
   close: 'Close to your voice',
   'off-voice': 'Off voice',
 };

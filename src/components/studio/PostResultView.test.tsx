@@ -11,7 +11,7 @@ const match: VoiceMatch = {
   signatureHits: ['farm'],
   confidence: 'medium',
   profileVersion: 'voice-v0',
-  measures: "How closely this draft's style matches the brand's writing samples. It does not predict reach or engagement.",
+  measures: "How closely this draft's style matches your writing samples. It does not predict reach or engagement.",
 };
 
 const baseProps = {
@@ -133,7 +133,8 @@ describe('PostResultView Voice Match', () => {
     renderFinished(one({ voiceMatch: match }));
     const panel = screen.getByRole('region', { name: 'Voice Match' });
     expect(panel).toHaveTextContent('84');
-    expect(panel).toHaveTextContent('Sounds like your brand');
+    expect(panel).toHaveTextContent('Sounds like you');
+    expect(panel).not.toHaveTextContent(/\bbrand/i);
     expect(panel).toHaveTextContent('Sentences run longer than yours');
     expect(panel).toHaveTextContent('does not predict reach or engagement');
     expect(panel).toHaveTextContent('Profile confidence: medium');

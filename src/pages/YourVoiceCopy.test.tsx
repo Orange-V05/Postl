@@ -1,0 +1,137 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import Dashboard from './Dashboard';
+import BrandVoiceForm from '../components/BrandVoiceForm';
+import ContextSelector from '../components/studio/ContextSelector';
+import { AuthContext } from '../context/AuthContext';
+
+// Spec 021: users see brands as "Your Voice". Identifiers and the `brands` collection keep the old name.
+
+const owned: { brands: Array<Record<string, unknown>>; campaigns: Array<Record<string, unknown>> } = { brands: [], campaigns: [] };
+
+vi.mock('../firebase', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn((_db, name) => ({ name })), doc: vi.fn(), query: vi.fn(), where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(), startAfter: vi.fn(),
+  getDocs: vi.fn(async () => ({ docs: [] })), deleteDoc: vi.fn(async () => {}), updateDoc: vi.fn(async () => {}),
+  addDoc: vi.fn(async () => ({ id: 'new1' })), serverTimestamp: vi.fn(() => 'ts'),
+}));
+vi.mock('../lib/ownedDocs', () => ({
+  loadOwnedDocs: vi.fn(async (_db: unknown, name: 'brands' | 'campaigns') => owned[name] || []),
+}));
+vi.mock('../api/client', () => ({
+  getModels: vi.fn(async () => ({ models: [{ id: 'free-cloud', label: 'Free Cloud', capabilities: ['generation'], local: false, privacy: 'cloud' }], platforms: {}, objectives: [], tones: [] })),
+  generatePost: vi.fn(),
+  repurposeContent: vi.fn(),
+  compileBrandVoice: vi.fn(async () => ({})),
+  isQuotaExceeded: vi.fn(() => false),
+  describeApiError: vi.fn(() => 'mock error'),
+  sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
+  ApiClientError: class ApiClientError extends Error {},
+}));
+vi.mock('../store/useStore', () => ({
+  useStore: () => ({
+    prefs: { selectedModel: 'free-cloud', tone: 'professional', creativity: 0.7, fontSize: 28, darkMode: true },
+    setPrefs: vi.fn(), addRecentPrompt: vi.fn(), recentPrompts: [], incrementUsage: vi.fn(),
+    usageStats: { totalGenerations: 0, platformCounts: {}, toneCounts: {}, lastGeneratedAt: null },
+  }),
+}));
+
+const auth = { user: { uid: 'u1', email: 'a@example.com' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') };
+const renderWithAuth = (ui: JSX.Element) => render(<AuthContext.Provider value={auth}>{ui}</AuthContext.Provider>);
+
+// "personal brand" is a topic idea in the studio's prompt suggestions, not a name for the user's voice.
+const ALLOWED = [/personal brand/gi];
+
+/** Visible text plus the attributes a user reads or hears (placeholders, accessible names, tooltips). */
+function userVisibleText(root: HTMLElement = document.body) {
+  const attrs = [...root.querySelectorAll('[placeholder], [aria-label], [title], [alt]')]
+    .flatMap((el) => ['placeholder', 'aria-label', 'title', 'alt'].map((a) => el.getAttribute(a) || ''));
+  return [root.textContent || '', ...attrs].join('\n');
+}
+
+function expectNoBrandWording() {
+  const text = ALLOWED.reduce((t, re) => t.replace(re, ''), userVisibleText());
+  expect(text).not.toMatch(/\bbrand/i);
+}
+
+beforeEach(() => {
+  owned.brands = [];
+  owned.campaigns = [];
+});
+
+describe('Dashboard says "Your Voice", not "Brand"', () => {
+  it('has a "Your Voice" tab and no "Brand" tab', async () => {
+    renderWithAuth(<Dashboard />);
+    await screen.findByText('AI Engine');
+    const names = screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'));
+    expect(names).toContain('Your Voice');
+    expect(names).not.toContain('Brand');
+  });
+
+  it('shows no brand wording on any tab, with a voice saved', async () => {
+    owned.brands = [{ id: 'b1', brandName: 'Roastery', sampleContent: '' }];
+    renderWithAuth(<Dashboard />);
+    await screen.findByText('AI Engine');
+    await screen.findByRole('combobox', { name: 'Voice' });
+    expectNoBrandWording();
+
+    for (const name of ['Library', 'Repurpose', 'Your Voice', 'Campaign', 'Analytics']) {
+      fireEvent.click(screen.getByRole('tab', { name }));
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(name));
+      if (name === 'Your Voice') await screen.findByText('Roastery');
+      expectNoBrandWording();
+    }
+  }, 15_000);
+});
+
+describe('BrandVoiceForm copy', () => {
+  it('shows no brand wording when empty', async () => {
+    renderWithAuth(<BrandVoiceForm />);
+    await screen.findByText('No voices yet');
+    expect(screen.getByRole('button', { name: /Add a voice/ })).toBeInTheDocument();
+    expectNoBrandWording();
+  });
+
+  it('shows no brand wording with one voice, or with the form open', async () => {
+    owned.brands = [{ id: 'b1', brandName: 'Roastery', industry: 'Coffee', sampleContent: '' }];
+    renderWithAuth(<BrandVoiceForm />);
+    await screen.findByText('Roastery');
+    expect(screen.getByText('Your voices')).toBeInTheDocument();
+    expectNoBrandWording();
+
+    fireEvent.click(screen.getByRole('button', { name: /Add a voice/ }));
+    await screen.findByText('Voice name');
+    expect(screen.getByText('About this voice')).toBeInTheDocument();
+    expect(screen.getByText('Words to avoid')).toBeInTheDocument();
+    expectNoBrandWording();
+  });
+
+  it('asks for a name, and still saves to `brands` with the same keys', async () => {
+    const { addDoc, collection } = await import('firebase/firestore');
+    vi.mocked(addDoc).mockClear();
+    renderWithAuth(<BrandVoiceForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    await screen.findByText('Voice name');
+
+    fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
+    expect(await screen.findByText('Give this voice a name.')).toBeInTheDocument();
+    expect(addDoc).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByPlaceholderText(/Whose voice is this/), { target: { value: 'QA Voice' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
+    await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(collection)).toHaveBeenLastCalledWith({}, 'brands');
+    const payload = vi.mocked(addDoc).mock.calls[0][1] as Record<string, unknown>;
+    expect(payload).toMatchObject({ brandName: 'QA Voice', userId: 'u1' });
+  });
+});
+
+describe('ContextSelector copy', () => {
+  it('offers a "Voice" picker whose first option is "None (no Voice Match)"', async () => {
+    owned.brands = [{ id: 'b1', brandName: 'Roastery' }, { id: 'b2' }];
+    renderWithAuth(<ContextSelector brandId="" campaignId="" onChange={vi.fn()} />);
+    const select = await screen.findByRole('combobox', { name: 'Voice' }) as HTMLSelectElement;
+    expect(select.options[0].textContent).toBe('None (no Voice Match)');
+    expect(screen.getByRole('option', { name: 'Untitled voice' })).toBeInTheDocument();
+    expectNoBrandWording();
+  });
+});

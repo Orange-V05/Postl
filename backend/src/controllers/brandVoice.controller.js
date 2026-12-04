@@ -18,11 +18,11 @@ export async function compileBrandVoice(req, res, next, { firestore = getFirebas
     return next(new ApiError('validation_error', 'brandId is invalid.', 400, false));
   }
   if (!firestore) {
-    return next(new ApiError('context_unavailable', 'Brand profiles are unavailable because Firebase Admin is not configured.', 503, true));
+    return next(new ApiError('context_unavailable', 'Voices are unavailable because Firebase Admin is not configured.', 503, true));
   }
 
   try {
-    const brand = await loadOwned({ firestore, collection: 'brands', id: brandId, uid: req.user?.uid, notFoundCode: 'brand_not_found', label: 'brand voice', requestId: req.requestId });
+    const brand = await loadOwned({ firestore, collection: 'brands', id: brandId, uid: req.user?.uid, notFoundCode: 'brand_not_found', label: 'voice', requestId: req.requestId });
     const profile = buildVoiceProfile(brand);
     try {
       await firestore.collection('brands').doc(brandId).update({ voiceProfile: profile, voiceProfileUpdatedAt: new Date().toISOString() });
