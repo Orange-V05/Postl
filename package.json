@@ -8,6 +8,11 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:emulated": "node scripts/dev-emulated.mjs",
+    "dev:emulated:api": "cd backend && node --env-file=emulator.env scripts/seed-emulator.mjs --wait && node --env-file=emulator.env src/server.js",
+    "dev:emulated:web": "vite --mode emulator",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-postl",
+    "seed:emulator": "cd backend && node --env-file=emulator.env scripts/seed-emulator.mjs --wait",
     "build": "tsc && vite build && node scripts/check-dist-no-emulators.mjs",
     "preview": "vite preview",
     "test": "vitest",

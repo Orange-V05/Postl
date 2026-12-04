@@ -1,0 +1,10 @@
+{
+  "_comment": "Emulator-only test credentials for project demo-postl. Not a real account. Never use anywhere else.",
+  "uid": "qa-seed-user",
+  "email": "qa@postl.test",
+  "password": "postl-emulator-only-1",
+  "brandId": "qa-seed-brand",
+  "brandName": "QA Seed Brand",
+  "campaignId": "qa-seed-campaign",
+  "campaignName": "QA Seed Campaign"
+}

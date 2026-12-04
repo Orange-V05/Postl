@@ -54,7 +54,7 @@ Guardrails for every milestone: nothing that works today breaks; every score say
 | **M5: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
 | **M6: .timbre profiles** | Export a brand's profile as `.timbre`, import one to create a brand, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
 
-Later, not yet planned: per-platform voice profiles, team brands, a Firebase Auth emulator so automated QA can sign up test users locally.
+Later, not yet planned: per-platform voice profiles, team brands.
 
 ## How we work
 
@@ -65,7 +65,7 @@ The company is five agents in `.claude/agents/`, coordinated by the main Claude 
 | `product-lead` | Picks the next most valuable thing against the goals; writes specs in `docs/specs/` with acceptance criteria | Writes code |
 | `engineer` | Builds one spec at a time in small, tested changes | Commits without review |
 | `designer` | Keeps new UI consistent with the current theme; writes the words users see | Rethemes |
-| `qa-user` | Uses the local app like a first-time user; runs the must-not-break check | Signs in, signs up or types passwords |
+| `qa-user` | Uses the local app like a first-time user; runs the must-not-break check | Signs in, signs up or types passwords outside the local emulated stack |
 | `reviewer` | Checks the change against its spec and these rules | Reviews its own work, edits code |
 
 **A cycle:** product-lead writes a spec → engineer builds it → designer checks UI and copy → qa-user tests it → reviewer approves → commit → append to `STATUS.md` (what shipped, what the user test found, what comes next).
@@ -95,4 +95,5 @@ Big new features ship off by default and are turned on only after qa-user and re
 | 2026-12-03 | Push only at milestones, with one human-approved summary. | A push to `main` is a production deploy. |
 | 2026-12-04 | New M1 "Safe" and M2 "First run" ahead of the Voice Check page and the critic loop (now M3–M6). | The human asked for security and a first-run experience next; production is live, so security goes first. |
 | 2026-12-04 | The main session pushes at milestone ends without asking, once gate and QA pass. Flags are switched on in code after QA and review. | The human delegated pushes; switching flags in code avoids needing their Render or Vercel accounts. |
+| 2026-12-04 | Automated QA signs up and signs in only on the local emulated stack (project demo-postl) with seed or throwaway @postl.test users; on the real stack it still uses only the human's session. | The emulators touch no real account or data, and qa-user can now test sign-up and deletion without the human. |
 | 2026-12-03 | M0 also includes a startup Firestore check and the backend `npm audit` fixes, before the M0 push. | `/api/ready` only proved Firebase Admin started, not that Google accepts the key; the backend had 2 critical and 4 high advisories. |

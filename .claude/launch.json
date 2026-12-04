@@ -12,6 +12,24 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["backend/src/server.js"],
       "port": 4000
+    },
+    {
+      "name": "postl-emulators",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "emulators"],
+      "port": 9099
+    },
+    {
+      "name": "postl-api-emulated",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:emulated:api"],
+      "port": 4000
+    },
+    {
+      "name": "postl-dev-emulated",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:emulated:web"],
+      "port": 3005
     }
   ]
 }

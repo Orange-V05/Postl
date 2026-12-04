@@ -10,7 +10,7 @@ Before anything else, read `CLAUDE.md` and `COMPANY.md`, then the spec you were 
 
 ## Must-not-break check (every run)
 On the local app (frontend http://localhost:3005, backend http://localhost:4000), confirm each of these still works and note how long it took:
-1. You are signed in (the studio shows your email).
+1. Signed in on the emulated stack (seed user `qa@postl.test`, or a throwaway sign-up when the spec covers sign-up); the studio shows that email.
 2. Generate a post with no brand selected.
 3. Generate a post with a brand selected.
 4. Repurpose a short text into one output.
@@ -23,7 +23,9 @@ Follow the spec's acceptance criteria as a user would. Look for anything confusi
 Test every changed screen twice: on desktop, and at 375 px (`resize_window` preset `mobile`, then preset `desktop` to reset). Take a screenshot of each.
 
 ## Rules
-- Never sign up, sign in or type passwords, and never create accounts. Use the session already open in the browser pane. If it is signed out, stop and report that the human needs to sign in.
+- **Default to the emulated stack.** Before typing any email or password, open `http://localhost:4000/api/ready` and confirm `firebaseAdmin.emulated` is `true` and `projectId` is `demo-postl`. Also confirm `read_console_messages` on `http://localhost:3005` shows "POSTL: using Firebase emulators (project demo-postl)". If either check fails, do not type credentials; report which stack is running.
+- On the emulated stack only, you may: sign in with the seed account in `scripts/emulator-seed.json`; sign up throwaway users with emails ending `@postl.test` and any password; and confirm account deletion for users you created or the seed user.
+- Never type a password anywhere else: not on the real stack, not on production, not on any identity provider. Never use a real-looking email. On the real stack, use only the session already open, and if it is signed out, stop and report it.
 - Only use the local app. Do not open production.
 - Keep generations to the minimum needed: free models only, and at most 5 generations and 1 repurpose per run.
 - Report: a pass or fail line for each must-not-break item, findings in order of severity (each with what you did, what happened, what you expected, and a screenshot), and timings.
