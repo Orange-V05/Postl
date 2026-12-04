@@ -60,6 +60,37 @@ test('the prompt asks for the same limit', () => {
   assert.ok(buildGenerationPrompt(request('linkedin', 'single'), strategy).includes('Platform max characters: 3000'));
 });
 
+// Spec 017: qa-user saw "98 Strong fit" on an X draft at 334/280.
+const strongOtherwise = (length) => {
+  const head = 'What would you roast first?\n';
+  const tail = '\nShare it below.';
+  return head + 'r'.repeat(length - head.length - tail.length) + tail;
+};
+
+test('a draft over a platform\'s real limit can never score Strong fit, and says it is over', () => {
+  const draft = strongOtherwise(334);
+  assert.equal(draft.length, 334);
+  const within = scorePlatformFit(strongOtherwise(280), request('twitter', 'single'));
+  assert.ok(within.score >= 80, `control: the same draft at 280 is strong (${within.score})`);
+
+  const over = scorePlatformFit(draft, request('twitter', 'single'));
+  assert.ok(over.score < 80, `over the X limit scored ${over.score}`);
+  assert.notEqual(over.label, 'strong');
+  assert.equal(lengthFactor(over).score, 0);
+  assert.equal(lengthFactor(over).explanation, '334 characters: 54 over the Twitter / X limit of 280. Shorten it before posting.');
+
+  // One character over is still over.
+  assert.ok(scorePlatformFit(strongOtherwise(281), request('twitter', 'single')).score < 80);
+});
+
+test('a draft over POSTL\'s suggested length (a guide) keeps the gentle penalty', () => {
+  const over = scorePlatformFit(strongOtherwise(1054), request('tiktok', 'script'));
+  assert.equal(over.charLimit.kind, 'guide');
+  assert.equal(lengthFactor(over).score, 23);
+  assert.equal(lengthFactor(over).explanation, '1054 characters; the suggested length for TikTok is 1000.');
+  assert.ok(over.score >= 80, `guide overrun stays able to be strong (${over.score})`);
+});
+
 const objectiveFactor = (analysis) => analysis.factors.find((f) => f.key === 'objective-fit');
 
 test('the objective factor names the goal in plain words and says what it looked for', () => {

@@ -8,9 +8,16 @@ export function scorePlatformFit(content, request) {
   const factors = [];
   const firstLine = text.split('\n').find(Boolean) || '';
 
-  const lengthScore = text.length <= charLimit.max ? 25 : Math.max(0, 25 - Math.ceil((text.length - charLimit.max) / 50));
+  // A platform's own limit is hard: a draft over it cannot be posted as is, so the length factor drops
+  // to 0 and the total stays below the Strong band (max 75). POSTL's suggested lengths keep the gentle penalty.
+  const overBy = text.length - charLimit.max;
+  const overPlatformLimit = charLimit.kind === 'platform' && overBy > 0;
+  const lengthScore = overBy <= 0 ? 25 : overPlatformLimit ? 0 : Math.max(0, 25 - Math.ceil(overBy / 50));
   const limitWords = charLimit.kind === 'platform' ? `the ${platform.label} limit` : `the suggested length for ${platform.label}`;
-  factors.push({ key: 'length', score: lengthScore, max: 25, explanation: `${text.length} characters; ${limitWords} is ${charLimit.max}.` });
+  const lengthExplanation = overPlatformLimit
+    ? `${text.length} characters: ${overBy} over ${limitWords} of ${charLimit.max}. Shorten it before posting.`
+    : `${text.length} characters; ${limitWords} is ${charLimit.max}.`;
+  factors.push({ key: 'length', score: lengthScore, max: 25, explanation: lengthExplanation });
 
   const hookScore = firstLine.length > 0 && firstLine.length <= 120 ? 20 : 8;
   factors.push({ key: 'hook', score: hookScore, max: 20, explanation: hookScore === 20 ? 'The opening line is concise enough to act as a hook.' : 'The opening line may be too long or unclear.' });
@@ -27,7 +34,9 @@ export function scorePlatformFit(content, request) {
   const voiceScore = request.tone && toneSignal(text, request.tone) ? 10 : 6;
   factors.push({ key: 'tone-fit', score: voiceScore, max: 10, explanation: `Heuristic tone check for ${request.tone}.` });
 
-  const score = factors.reduce((sum, f) => sum + f.score, 0);
+  const total = factors.reduce((sum, f) => sum + f.score, 0);
+  // Belt and braces: whatever the other factors add up to, over a platform limit is never "Strong fit".
+  const score = overPlatformLimit ? Math.min(total, 79) : total;
   const label = score >= 80 ? 'strong' : score >= 60 ? 'usable' : 'needs-work';
   return { score, label, maxScore: 100, factors, charLimit, disclaimer: 'This is a heuristic Platform Fit Score, not a prediction of reach or engagement.' };
 }
