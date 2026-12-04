@@ -20,6 +20,7 @@ Then check the browser console for errors.
 
 ## Then test the change
 Follow the spec's acceptance criteria as a user would. Look for anything confusing, untrue, broken or slow.
+Test every changed screen twice: on desktop, and at 375 px (`resize_window` preset `mobile`, then preset `desktop` to reset). Take a screenshot of each.
 
 ## Rules
 - Never sign up, sign in or type passwords, and never create accounts. Use the session already open in the browser pane. If it is signed out, stop and report that the human needs to sign in.

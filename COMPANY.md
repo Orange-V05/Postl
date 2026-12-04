@@ -47,10 +47,12 @@ Guardrails for every milestone: nothing that works today breaks; every score say
 | Milestone | What ships | Flag |
 |---|---|---|
 | **M0: Truthful screens** | Remove the result view's claims that predict engagement; fix the character counter; stop the topic defaulting to "tech"; make the result view follow the variant on screen; History and Repurpose label their scores. Operations: a startup check that does one real Firestore read and logs whether the key works; fix the backend `npm audit` findings (2 critical, 4 high) without breaking anything. | none |
-| **M1: Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
-| **M2: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
-| **M3: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
-| **M4: .timbre profiles** | Export a brand's profile as `.timbre`, import one to create a brand, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
+| **M1: Safe** (done = pushed) | Frontend `npm audit` critical/high fixed; Firestore rules proven owner-only with emulator tests; security headers and a Content Security Policy on Vercel; brand and campaign text treated as untrusted in prompts (prompt-injection hardening); per-user rate limits on AI routes; secret scanning and `npm audit` in CI; users can export and delete their own data (EU). | `dataControls` until it passes QA |
+| **M2: First run** | A new user pastes 3 posts, watches their voice profile appear and gets a first draft in their voice within 2 minutes; designed waits (progress and queue position on the free tier), empty states and errors that say what to do next; Voice Match as the signature panel, consistent everywhere; every screen works at 375 px; the Meridian overlap, icon-button names and Escape-closes-menus fixed. | `firstRun` until it passes QA |
+| **M3: Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
+| **M4: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
+| **M5: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
+| **M6: .timbre profiles** | Export a brand's profile as `.timbre`, import one to create a brand, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
 
 Later, not yet planned: per-platform voice profiles, team brands, a Firebase Auth emulator so automated QA can sign up test users locally.
 
@@ -70,16 +72,16 @@ The company is five agents in `.claude/agents/`, coordinated by the main Claude 
 
 **Before every commit:** `npm run test:unit`, `npx tsc --noEmit -p .`, `npm run build`, `cd backend && npm run build`, `node backend/scripts/voice-profile.test.mjs`, and a qa-user must-not-break check of sign-in, generation with and without a brand, repurpose, history, and brand and campaign saving.
 
-**Pushing:** only at milestones. The main session prepares one summary (what changed, what was tested, the push command) and the human approves it. A push to `main` deploys the backend on Render.
+**Pushing:** only at milestone ends, done by the main session without asking once the full gate and a qa-user run pass, followed by one short summary of what users will notice. A push to `main` deploys the backend on Render.
 
-**Needs the human's approval:** pushing, Render or Firebase settings, deleting anything outside the repo, spending paid AI credits, and anything that needs a sign-in.
+**Needs the human:** anything that needs their accounts (Render, Vercel, Firebase console, GitHub settings) or money (paid AI credits), deleting anything outside the repo, and signing in. Don't ask the human to check deploys or the live site; verify what we can and list the rest in the milestone summary.
 
 ### Feature flags
 
 Big new features ship off by default and are turned on only after qa-user and reviewer pass them.
 - Frontend: `VITE_FLAG_<NAME>=true` in `.env.local`, read through `src/config/flags.ts`.
 - Backend: `FLAG_<NAME>=true` in `backend/.env`, read through `backend/src/config/flags.js`.
-- Both helpers are added with the first flagged feature (M1). A flag is removed once its feature has been on in production for a milestone.
+- Both helpers are added with the first flagged feature. Each flag has a default in code: off while the feature is built, switched on in code (not in Render or Vercel settings) once qa-user and reviewer pass it. A flag is removed once its feature has been on in production for a milestone.
 
 ## Decision log
 
@@ -91,4 +93,6 @@ Big new features ship off by default and are turned on only after qa-user and re
 | 2026-12-03 | Remove the "Engagement" ring and "Momentum %" from the result view (M0). | They imply a prediction of engagement that POSTL cannot make; CLAUDE.md forbids it. |
 | 2026-12-03 | Automated QA never signs up or signs in; it uses the human's open session. | Creating accounts and entering passwords on a real identity provider is the human's call. A local Auth emulator is the planned way to test sign-up. |
 | 2026-12-03 | Push only at milestones, with one human-approved summary. | A push to `main` is a production deploy. |
+| 2026-12-04 | New M1 "Safe" and M2 "First run" ahead of the Voice Check page and the critic loop (now M3–M6). | The human asked for security and a first-run experience next; production is live, so security goes first. |
+| 2026-12-04 | The main session pushes at milestone ends without asking, once gate and QA pass. Flags are switched on in code after QA and review. | The human delegated pushes; switching flags in code avoids needing their Render or Vercel accounts. |
 | 2026-12-03 | M0 also includes a startup Firestore check and the backend `npm audit` fixes, before the M0 push. | `/api/ready` only proved Firebase Admin started, not that Google accepts the key; the backend had 2 critical and 4 high advisories. |
