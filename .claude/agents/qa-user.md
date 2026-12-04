@@ -15,7 +15,7 @@ On the local app (frontend http://localhost:3005, backend http://localhost:4000)
 3. Generate a post with a brand selected.
 4. Repurpose a short text into one output.
 5. Open the Library (history) and see the new posts.
-6. Save a brand and a campaign (use names starting "QA "). Delete them again afterwards.
+6. Save a voice (Your Voice tab; names starting "QA "), then delete it. Campaigns are hidden behind the `campaigns` flag (off by default): check the Campaign tab is absent; save and delete a campaign only when a spec turns the flag on.
 Then check the browser console for errors.
 
 ## Then test the change
