@@ -128,6 +128,57 @@ describe('BrandVoiceForm copy', () => {
     const payload = vi.mocked(addDoc).mock.calls[0][1] as Record<string, unknown>;
     expect(payload).toMatchObject({ brandName: 'QA Voice', userId: 'u1' });
   });
+
+  it('shows "Voice X saved." on the list after the form closes, and clears it on the next action (spec 017)', async () => {
+    renderWithAuth(<BrandVoiceForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    fireEvent.change(await screen.findByPlaceholderText(/Whose voice is this/), { target: { value: 'QA Voice' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
+    const notice = await screen.findByTestId('voice-saved-notice');
+    expect(notice).toHaveTextContent('Voice "QA Voice" saved.');
+    await waitFor(() => expect(screen.queryByText('Voice name')).not.toBeInTheDocument());
+    expect(screen.getByTestId('voice-saved-notice')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Add a voice/ }));
+    expect(screen.queryByTestId('voice-saved-notice')).not.toBeInTheDocument();
+  });
+
+  it('stores a caveat that says "voice", not "Brand Voice DNA" (spec 017)', async () => {
+    const { addDoc } = await import('firebase/firestore');
+    vi.mocked(addDoc).mockClear();
+    renderWithAuth(<BrandVoiceForm />);
+    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    fireEvent.change(await screen.findByPlaceholderText(/Whose voice is this/), { target: { value: 'QA Voice' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
+    await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));
+    const payload = vi.mocked(addDoc).mock.calls[0][1] as { voiceAnalysis: { caveat: string } };
+    expect(payload.voiceAnalysis.caveat).toMatch(/voice/i);
+    expect(payload.voiceAnalysis.caveat).not.toMatch(/brand/i);
+  });
+
+  it('gives no left/right directions, which are wrong when the list sits above at 375 px (spec 017)', async () => {
+    owned.brands = [{ id: 'b1', brandName: 'Roastery' }];
+    renderWithAuth(<BrandVoiceForm />);
+    await screen.findByText('Roastery');
+    expect(document.body.textContent).toContain('Choose a voice from your list');
+    expect(document.body.textContent).not.toMatch(/on the (left|right)/i);
+  });
+});
+
+describe('CampaignForm copy (spec 017)', () => {
+  it('gives no left/right directions and confirms a save on the list', async () => {
+    const { default: CampaignForm } = await import('../components/CampaignForm');
+    owned.campaigns = [{ id: 'c1', name: 'Spring', status: 'draft' }];
+    renderWithAuth(<CampaignForm />);
+    await screen.findByText('Spring');
+    expect(document.body.textContent).toContain('Choose a campaign from your list');
+    expect(document.body.textContent).not.toMatch(/on the (left|right)/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /^New$/ }));
+    const name = await screen.findByPlaceholderText('A clear, memorable name for this campaign');
+    fireEvent.change(name, { target: { value: 'Autumn' } });
+    fireEvent.submit(name.closest('form')!);
+    expect(await screen.findByTestId('campaign-saved-notice')).toHaveTextContent('"Autumn" created as draft.');
+  });
 });
 
 describe('ContextSelector copy', () => {

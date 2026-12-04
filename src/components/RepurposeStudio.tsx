@@ -93,8 +93,8 @@ const AssetCard: React.FC<AssetCardProps> = ({ asset, onSave, saving, saved }) =
       {/* Header */}
       <div className="border-b border-[var(--hairline)]">
         <div>
-          <div className="flex items-center justify-between px-5 py-3">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <div>
                 <p className="text-xs font-medium text-[var(--muted-color)]">Repurposed for</p>
                 <p className="text-sm font-medium text-[var(--text-color)]">{meta?.label || asset.output}</p>
@@ -296,7 +296,7 @@ const RepurposeStudio: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="glass-panel rounded-2xl p-7 space-y-6"
+            className="glass-panel rounded-2xl p-5 sm:p-7 space-y-6"
           >
             <div>
               <p className="text-xs font-medium text-accent mb-2">Repurpose Studio</p>

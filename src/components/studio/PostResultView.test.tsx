@@ -80,11 +80,38 @@ describe('PostResultView Platform Fit and stats', () => {
     expect(text).not.toMatch(/excellent/i);
   });
 
-  it('shows Words, Sentences, Hashtags and Read stat tiles', () => {
+  it('shows Words, Sentences, Hashtags in draft and Read stat tiles', () => {
     renderFinished({ result: draft349 });
-    for (const label of ['Words', 'Sentences', 'Hashtags', 'Read']) {
+    for (const label of ['Words', 'Sentences', 'Hashtags in draft', 'Read']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+  });
+
+  it('names the suggested tags apart from the tags in the draft, and stacks strategy cards on phones (spec 017)', () => {
+    renderFinished(one({ hashtags: '#coffee #roast', framework: 'AIDA' }));
+    expect(screen.getByText('Suggested hashtags')).toBeInTheDocument();
+    expect(screen.getByText('Hashtags in draft')).toBeInTheDocument();
+    expect(screen.queryByText('Hashtags')).not.toBeInTheDocument();
+    const grid = screen.getByTestId('strategy-grid');
+    expect(grid).toHaveClass('grid-cols-1');
+    expect(grid).toHaveClass('sm:grid-cols-2');
+  });
+
+  it('starts a long draft at the top of its scroll box instead of centring it out of reach (spec 017)', () => {
+    const long = `Opening words of a long draft. ${'More roasting notes follow here. '.repeat(33)}`;
+    expect(long.length).toBeGreaterThan(1100);
+    renderFinished({ result: long });
+    const box = screen.getByTestId('draft-scroll');
+    expect(box).toHaveClass('overflow-y-auto');
+    // justify-center with overflow pushes the start of tall content above the scrollable area.
+    expect(box).not.toHaveClass('justify-center');
+    expect(box.firstElementChild).toHaveClass('my-auto');
+    expect(box.firstElementChild!.textContent).toMatch(/^"?Opening words of a long draft\./);
+  });
+
+  it('lets the result header wrap so the actions drop below the chips at 375 px (spec 017)', () => {
+    renderFinished(one({ local: false }));
+    expect(screen.getByTestId('result-header')).toHaveClass('flex-wrap');
   });
 
   it('shows one character count, against the platform limit', () => {

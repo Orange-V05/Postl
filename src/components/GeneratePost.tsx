@@ -74,10 +74,13 @@ const platformIntelligence: Record<string, { limit: string; primaryGoal: string;
   ad: { limit: 'Conversion copy', primaryGoal: 'Turn attention into action', winningPattern: 'Pain → promise → proof → urgency', visualCue: 'Performance ad creative' },
 };
 
+const BRIEF_DETAIL_EXPLANATION = 'Counts the words, punctuation and length of your brief. It is not a prediction of how the post will do.';
+
+// A client-side count of how much detail the brief has (not the server's briefAnalysis). Bands per spec 017.
 const getPromptReadiness = (prompt: string) => {
   const words = prompt.trim().split(/\s+/).filter(Boolean).length;
   const score = Math.min(100, Math.round((words / 18) * 70 + (/[?!.]/.test(prompt) ? 10 : 0) + (prompt.length > 80 ? 20 : 0)));
-  const label = score >= 80 ? 'Launch-ready' : score >= 50 ? 'Strong brief' : score >= 25 ? 'Needs detail' : 'Idea seed';
+  const label = score >= 70 ? 'Detailed' : score >= 40 ? 'Some detail' : 'Add detail';
   return { words, score, label };
 };
 
@@ -90,9 +93,14 @@ const fallbackPrefs = {
 };
 
 // The backend's Platform Fit Score for a variant, for the result view.
-const toPlatformFit = (variant?: GenerationVariant): PlatformFit | null => (
-  variant?.analysis ? { score: variant.analysis.score, label: variant.analysis.label } : null
-);
+const toPlatformFit = (variant?: GenerationVariant): PlatformFit | null => {
+  const analysis = variant?.analysis;
+  if (!analysis) return null;
+  // Over a platform's real limit the length factor is 0 and the server says why; the panel shows that reason.
+  const length = analysis.factors?.find(f => f.key === 'length');
+  const overLimit = analysis.charLimit?.kind === 'platform' && length?.score === 0 && length.explanation;
+  return { score: analysis.score, label: analysis.label, ...(overLimit ? { lengthNote: length!.explanation } : {}) };
+};
 
 // Everything the result view shows about one variant, so switching variants switches all of it.
 const toResultVariant = (variant: GenerationVariant): ResultVariant => ({
@@ -388,7 +396,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass-panel p-7 rounded-2xl"
+          className="glass-panel p-5 sm:p-7 rounded-2xl"
         >
           <ModelSelector
             selectedModel={prefs.selectedModel}
@@ -419,11 +427,12 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
             className="mb-6 overflow-hidden rounded-2xl border border-[var(--input-border)] bg-input-bg/70 p-4"
           >
             <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-accent">Launch brief</p>
+              <div data-testid="brief-detail">
+                <p className="text-xs font-medium text-accent">Brief detail</p>
                 <h4 className="mt-1 font-display text-sm font-medium text-[var(--text-color)]">
                   {readiness.label}
                 </h4>
+                <p className="mt-1 text-xs text-[var(--muted-color)]">{BRIEF_DETAIL_EXPLANATION}</p>
               </div>
               <div className="relative h-12 w-12 shrink-0 rounded-full p-0.5">
                 <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90">
@@ -437,7 +446,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div data-testid="launch-brief-tiles" className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2 text-xs">
               {[
                 ['Platform rule', intelligence.limit],
                 ['Goal', intelligence.primaryGoal],

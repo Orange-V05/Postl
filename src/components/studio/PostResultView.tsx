@@ -8,6 +8,8 @@ import { PLATFORM_FIT_EXPLANATION, platformFitLabel, platformFitTone, type Platf
 export interface PlatformFit {
   score: number;
   label: string;
+  /** The length factor's explanation, set only when the draft is over the platform's real limit. */
+  lengthNote?: string;
 }
 
 /** Everything the result view shows about one variant; switching variants switches all of it. */
@@ -174,6 +176,9 @@ const PlatformFitScore: React.FC<{ fit: PlatformFit }> = ({ fit }) => {
       <div>
         <p className="text-xs text-[var(--muted-color)] mb-0.5">Platform Fit</p>
         <p className="text-xs font-medium" style={{ color }}>{label}</p>
+        {fit.lengthNote && (
+          <p data-testid="platform-fit-length-note" className="mt-1 text-xs font-medium" style={{ color }}>{fit.lengthNote}</p>
+        )}
         <p className="mt-1 text-xs text-[var(--muted-color)] leading-relaxed">{PLATFORM_FIT_EXPLANATION}</p>
       </div>
     </div>
@@ -302,10 +307,11 @@ const renderFormattedContent = (text: string, category: string, fontSize: number
     );
   }
 
-  // Default single/caption/pitch/email rendering
+  // Default single/caption/pitch/email rendering.
+  // Below ~650 px the size also tracks the viewport so a line holds 5+ words at 375 px (spec 017; M3 sets the type scale).
   return (
     <p
-      style={{ fontSize: `${Math.min(fontSize, 36)}px` }}
+      style={{ fontSize: `min(${Math.min(fontSize, 36)}px, 5.5vw)` }}
       className="font-display font-medium text-[var(--text-color)] leading-snug drop-shadow-2xl transition-colors duration-300 whitespace-pre-wrap"
     >
       {text}
@@ -347,9 +353,9 @@ const PostResultView: React.FC<PostResultViewProps> = ({
           className="relative flex flex-col overflow-hidden rounded-2xl glass-panel"
         >
           {/* Content */}
-          <div className="relative z-10 flex flex-col p-8 lg:p-12">
-            {/* Header */}
-            <div className="flex justify-between items-start mb-8">
+          <div className="relative z-10 flex flex-col p-5 sm:p-8 lg:p-12">
+            {/* Header: below sm the chips take one line and the actions the next. */}
+            <div data-testid="result-header" className="flex flex-wrap justify-between items-start gap-3 mb-8">
               <div className="flex items-center gap-3 flex-wrap">
                 <span className="rounded-md border border-[var(--hairline-strong)] px-2 py-1 text-xs text-[var(--text-color)]">
                   {platformLabels[platform] || platform}
@@ -408,7 +414,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 {[
                   ['Words', contentStats.words.toString()],
                   ['Sentences', contentStats.sentences.toString()],
-                  ['Hashtags', contentStats.hashtags.toString()],
+                  ['Hashtags in draft', contentStats.hashtags.toString()],
                   ['Read', `${contentStats.readMinutes} min`],
                 ].map(([label, value], si) => (
                   <div key={label} className={`soft-${(si % 3) + 1} rounded-lg p-3`}>
@@ -489,8 +495,10 @@ const PostResultView: React.FC<PostResultViewProps> = ({
             )}
 
             {/* Main Content */}
-            <div className="flex-grow flex flex-col justify-center mb-8 overflow-y-auto max-h-[55vh] pr-2 scrollbar-thin scrollbar-thumb-[var(--glass-border)] scrollbar-track-transparent">
-              <blockquote className="relative">
+            {/* No justify-center here: centring inside a max-height scroll box pushes a long draft's
+                start out of reach. my-auto centres short drafts and lets long ones start at the top. */}
+            <div data-testid="draft-scroll" className="flex-grow flex flex-col mb-8 overflow-y-auto max-h-[55vh] pr-2 scrollbar-thin scrollbar-thumb-[var(--glass-border)] scrollbar-track-transparent">
+              <blockquote className="relative my-auto">
                 <span className="absolute -top-6 -left-2 text-accent/10 text-6xl font-serif select-none">"</span>
                 <div className={isTyping ? 'typewriter-cursor' : ''}>
                   {renderFormattedContent(displayed, category, fontSize)}
@@ -523,7 +531,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                 )}
 
                 {/* Strategy Cards */}
-                <div className="grid grid-cols-2 gap-3">
+                <div data-testid="strategy-grid" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {strategyBrief?.bestTime && (
                     <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
                       <FaClock className="text-accent mt-0.5 flex-shrink-0" size={12} />
@@ -537,7 +545,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
                     <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)]">
                       <FaHashtag className="text-accent mt-0.5 flex-shrink-0" size={12} />
                       <div>
-                        <p className="text-xs text-[var(--muted-color)] mb-1">Hashtags</p>
+                        <p className="text-xs text-[var(--muted-color)] mb-1">Suggested hashtags</p>
                         <p className="text-[var(--text-color)] text-xs font-medium line-clamp-2">{current.hashtags}</p>
                       </div>
                     </div>
@@ -593,7 +601,7 @@ const PostResultView: React.FC<PostResultViewProps> = ({
           key="empty"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="h-full min-h-[500px] border border-dashed border-[var(--hairline-strong)] rounded-2xl flex flex-col items-center justify-center text-center p-10 relative overflow-hidden"
+          className="h-full min-h-[240px] lg:min-h-[500px] border border-dashed border-[var(--hairline-strong)] rounded-2xl flex flex-col items-center justify-center text-center p-10 relative overflow-hidden"
         >
           {/* A failed Generate has no draft, so its error is shown here rather than as a draft. */}
           {errorNotice && (

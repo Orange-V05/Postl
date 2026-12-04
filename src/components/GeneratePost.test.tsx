@@ -223,6 +223,24 @@ describe('GeneratePost "Generate 3 variants"', () => {
     expect(await screen.findByText('14 / 1000', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
+  it('shows why Platform Fit is low when a draft is over the platform limit (spec 017)', async () => {
+    const generatePost = await setup();
+    const note = '334 characters: 54 over the Twitter / X limit of 280. Shorten it before posting.';
+    const over = { score: 50, label: 'needs-work', maxScore: 100, charLimit: { max: 280, kind: 'platform' }, factors: [{ key: 'length', score: 0, max: 25, explanation: note }] };
+    const guide = { score: 70, label: 'usable', maxScore: 100, charLimit: { max: 1000, kind: 'guide' }, factors: [{ key: 'length', score: 0, max: 25, explanation: 'Long guide note.' }] };
+    generatePost.mockResolvedValueOnce({ requestId: 'r2', variants: [variant('story', 'Personal Story / Emotional', 'A story draft.', { analysis: over }), variant('conversion', 'Contrarian / High-Conversion', 'A contrarian draft.', { analysis: guide })], failedVariants: [], briefAnalysis: brief, benchmarkTiming: timing });
+    fireEvent.click(screen.getByText('Generate 3 variants'));
+    await screen.findByText('Variant 1 of 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Show variant 2' }));
+    const panel = await screen.findByRole('region', { name: 'Platform Fit' }, { timeout: 3000 });
+    expect(panel).toHaveTextContent('Needs work');
+    expect(panel).toHaveTextContent(note);
+    // A guide (POSTL's suggested length) is not a hard limit: no over-the-limit note.
+    fireEvent.click(screen.getByRole('button', { name: 'Show variant 3' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Platform Fit' })).toHaveTextContent('Usable'), { timeout: 3000 });
+    expect(screen.queryByTestId('platform-fit-length-note')).not.toBeInTheDocument();
+  });
+
   it('Generate sends no fresh; Regenerate sends fresh: true', async () => {
     const generatePost = await setup();
     expect(generatePost.mock.calls[0][1].fresh ?? false).toBe(false);
@@ -261,5 +279,26 @@ describe('GeneratePost "Generate 3 variants"', () => {
     expect(generatePost.mock.calls[1][1]).toMatchObject({ platform: 'twitter', contentType: 'single', prompt: 'Announce our new Colombian single-origin', topic: 'general' });
     fireEvent.click(screen.getByRole('button', { name: 'Show variant 2' }));
     expect(await screen.findByText(/Fits Twitter \/ X/, {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+});
+
+describe('GeneratePost brief detail (spec 017)', () => {
+  it('calls a brief scoring 53 "Some detail", not "Strong", and says what it counts', async () => {
+    render(<AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}><GeneratePost /></AuthContext.Provider>);
+    await screen.findByText('AI Engine');
+    // 11 words with a full stop, under 80 characters: 11/18*70 + 10 = 53.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Announce our new coffee to regulars in town this week, please.' } });
+    const panel = screen.getByTestId('brief-detail').parentElement!;
+    expect(panel).toHaveTextContent('53');
+    expect(within(panel).getByText('Brief detail')).toBeInTheDocument();
+    expect(within(panel).getByText('Some detail')).toBeInTheDocument();
+    expect(panel.textContent).not.toMatch(/strong/i);
+    expect(within(panel).getByText(/not a prediction/)).toBeInTheDocument();
+  });
+
+  it('stacks the brief tiles on narrow phones', async () => {
+    render(<AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}><GeneratePost /></AuthContext.Provider>);
+    await screen.findByText('AI Engine');
+    expect(screen.getByTestId('launch-brief-tiles')).toHaveClass('grid-cols-1', 'min-[420px]:grid-cols-2');
   });
 });

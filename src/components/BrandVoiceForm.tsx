@@ -55,7 +55,7 @@ function analyzeVoice(sample: string) {
     status: sample ? 'draft-analysis' : 'needs-samples',
     averageWordsPerSample: words.length,
     suggestedAttributes: words.length > 80 ? ['detailed', 'context-rich'] : ['concise'],
-    caveat: 'Heuristic draft only. Edit before using as Brand Voice DNA.',
+    caveat: 'Heuristic draft only. Edit it before relying on it for your voice.',
   };
 }
 
@@ -69,6 +69,8 @@ export default function BrandVoiceForm() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // "Voice X saved." shown on the list after the form closes; cleared by the next action.
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const fetchProfiles = useCallback(async () => {
@@ -93,6 +95,7 @@ export default function BrandVoiceForm() {
     setForm(empty);
     setIsEditing(true);
     setStatus(null);
+    setSavedNotice(null);
   };
 
   const startEdit = (profile: BrandProfile) => {
@@ -100,6 +103,7 @@ export default function BrandVoiceForm() {
     setForm(profile);
     setIsEditing(true);
     setStatus(null);
+    setSavedNotice(null);
   };
 
   const cancel = () => {
@@ -107,6 +111,7 @@ export default function BrandVoiceForm() {
     setSelected(null);
     setForm(empty);
     setStatus(null);
+    setSavedNotice(null);
   };
 
   // The brand is already saved; a missing voice profile only means it is compiled at generation time instead.
@@ -152,15 +157,15 @@ export default function BrandVoiceForm() {
       let brandId = selected?.id;
       if (brandId) {
         await withFirestoreTimeout(updateDoc(doc(db, 'brands', brandId), payload));
-        setStatus({ type: 'success', message: `Voice "${payload.brandName}" saved.` });
       } else {
         const ref = await withFirestoreTimeout(addDoc(collection(db, 'brands'), { ...payload, createdAt: serverTimestamp() }));
         brandId = ref.id;
-        setStatus({ type: 'success', message: `Voice "${payload.brandName}" saved.` });
       }
       await compileVoiceProfile(brandId);
       await fetchProfiles();
       cancel();
+      // The form closes, so the confirmation goes above the list, where the user is looking (spec 017).
+      setSavedNotice(`Voice "${payload.brandName}" saved.`);
     } catch (err) {
       console.error('Brand save failed:', err);
       setStatus({ type: 'error', message: describeSaveError(err) });
@@ -171,6 +176,7 @@ export default function BrandVoiceForm() {
 
   const handleDelete = async (id: string) => {
     if (!db) return;
+    setSavedNotice(null);
     setDeletingId(id);
     try {
       await withFirestoreTimeout(deleteDoc(doc(db, 'brands', id)));
@@ -202,6 +208,17 @@ export default function BrandVoiceForm() {
               Add a voice
             </motion.button>
           </div>
+
+          {savedNotice && (
+            <div
+              role="status"
+              data-testid="voice-saved-notice"
+              className="mb-4 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium border bg-accent/10 border-accent/25 text-accent"
+            >
+              <FaCheck size={12} />
+              {savedNotice}
+            </div>
+          )}
 
           {loading ? (
             <div className="space-y-2">
@@ -315,7 +332,7 @@ export default function BrandVoiceForm() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="glass-panel rounded-2xl p-7 space-y-5"
+              className="glass-panel rounded-2xl p-5 sm:p-7 space-y-5"
             >
               <div className="flex items-center justify-between">
                 <div>
@@ -414,7 +431,7 @@ export default function BrandVoiceForm() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="frost rounded-2xl border-2 border-dashed border-[var(--hairline)] p-12 flex flex-col items-center justify-center text-center min-h-[400px]"
+              className="frost rounded-2xl border-2 border-dashed border-[var(--hairline)] p-6 sm:p-12 flex flex-col items-center justify-center text-center min-h-[400px]"
             >
               <motion.div
                 animate={{ y: [0, -8, 0] }}
@@ -428,7 +445,7 @@ export default function BrandVoiceForm() {
               </h3>
               <p className="text-[var(--muted-color)] text-sm max-w-sm leading-relaxed mb-6">
                 {profiles.length > 0
-                  ? 'Click a voice on the left to view or edit it, or add a new one.'
+                  ? 'Choose a voice from your list to view or edit it, or add a new one.'
                   : 'Paste a few of your posts and describe your audience and the words you use. POSTL uses this to write drafts that sound like you.'}
               </p>
               {profiles.length === 0 && (

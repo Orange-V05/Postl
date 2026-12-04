@@ -81,6 +81,8 @@ export default function CampaignForm() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // Shown on the list after the form closes; cleared by the next action.
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<CampaignStatus | 'all'>('all');
 
@@ -106,6 +108,7 @@ export default function CampaignForm() {
     setForm(empty);
     setIsEditing(true);
     setStatus(null);
+    setSavedNotice(null);
   };
 
   const startEdit = (campaign: Campaign) => {
@@ -121,6 +124,7 @@ export default function CampaignForm() {
     });
     setIsEditing(true);
     setStatus(null);
+    setSavedNotice(null);
   };
 
   const cancel = () => {
@@ -128,6 +132,7 @@ export default function CampaignForm() {
     setSelected(null);
     setForm(empty);
     setStatus(null);
+    setSavedNotice(null);
   };
 
   const cycleStatus = async (campaign: Campaign, newStatus: CampaignStatus) => {
@@ -179,15 +184,16 @@ export default function CampaignForm() {
         updatedAt: serverTimestamp(),
       };
 
+      const wasEdit = Boolean(selected?.id);
       if (selected?.id) {
         await withFirestoreTimeout(updateDoc(doc(db, 'campaigns', selected.id), payload));
-        setStatus({ type: 'success', message: `"${form.name}" updated.` });
       } else {
         await withFirestoreTimeout(addDoc(collection(db, 'campaigns'), { ...payload, createdAt: serverTimestamp() }));
-        setStatus({ type: 'success', message: `"${form.name}" created as draft.` });
       }
       await fetchCampaigns();
       cancel();
+      // The form closes, so the confirmation goes above the list (spec 017).
+      setSavedNotice(wasEdit ? `"${payload.name}" updated.` : `"${payload.name}" created as draft.`);
     } catch (err) {
       console.error('Campaign save failed:', err);
       setStatus({ type: 'error', message: describeSaveError(err) });
@@ -198,6 +204,7 @@ export default function CampaignForm() {
 
   const handleDelete = async (id: string) => {
     if (!db) return;
+    setSavedNotice(null);
     setDeletingId(id);
     try {
       await withFirestoreTimeout(deleteDoc(doc(db, 'campaigns', id)));
@@ -236,6 +243,17 @@ export default function CampaignForm() {
               New
             </motion.button>
           </div>
+
+          {savedNotice && (
+            <div
+              role="status"
+              data-testid="campaign-saved-notice"
+              className="mb-4 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium border bg-accent/10 border-accent/25 text-accent"
+            >
+              <FaCheck size={12} />
+              {savedNotice}
+            </div>
+          )}
 
           {/* Status Filter Tabs */}
           {campaigns.length > 0 && (
@@ -357,7 +375,7 @@ export default function CampaignForm() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="glass-panel rounded-2xl p-7 space-y-5"
+              className="glass-panel rounded-2xl p-5 sm:p-7 space-y-5"
             >
               <div className="flex items-center justify-between">
                 <div>
@@ -480,7 +498,7 @@ export default function CampaignForm() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="frost rounded-2xl border-2 border-dashed border-[var(--hairline)] p-12 flex flex-col items-center justify-center text-center min-h-[400px]"
+              className="frost rounded-2xl border-2 border-dashed border-[var(--hairline)] p-6 sm:p-12 flex flex-col items-center justify-center text-center min-h-[400px]"
             >
               <motion.div
                 animate={{ y: [0, -8, 0] }}
@@ -494,7 +512,7 @@ export default function CampaignForm() {
               </h3>
               <p className="text-[var(--muted-color)] text-sm max-w-sm leading-relaxed mb-6">
                 {campaigns.length > 0
-                  ? 'Click a campaign on the left to view or edit it, or create a new one.'
+                  ? 'Choose a campaign from your list to view or edit it, or create a new one.'
                   : 'Organize your content around objectives and audiences. Track campaign status from draft to completion.'}
               </p>
               {campaigns.length === 0 && (
