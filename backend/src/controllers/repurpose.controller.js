@@ -1,15 +1,14 @@
 import { ApiError } from '../middleware/errorHandler.js';
 import { generateContent } from '../services/generation/generation.service.js';
 import { assertUserQuota, releaseUserQuota } from '../services/quota/quota.service.js';
+import { repurposeErrorMessage, validateRepurposeRequest } from '../validation/repurpose.schema.js';
 
 export async function repurposeContent(req, res, next) {
-  const { sourceText, sourceType = 'notes', outputs = ['linkedin-single'], objective = 'education', audience = '', tone = 'professional', modelId = 'free-cloud' } = req.body || {};
-  if (!sourceText || typeof sourceText !== 'string' || sourceText.length < 20) {
-    return next(new ApiError('validation_error', 'sourceText must be at least 20 characters.', 400, false));
+  const { error, value } = validateRepurposeRequest(req.body);
+  if (error) {
+    return next(new ApiError('validation_error', repurposeErrorMessage(error), 400, false, error.details.map((d) => ({ path: d.path, message: d.message }))));
   }
-  if (!Array.isArray(outputs) || outputs.length < 1 || outputs.length > 5) {
-    return next(new ApiError('validation_error', 'outputs must contain 1 to 5 requested assets.', 400, false));
-  }
+  const { sourceText, sourceType, outputs, objective, audience, tone, modelId } = value;
 
   const uid = req.user?.uid;
   let reservation;
@@ -30,8 +29,10 @@ export async function repurposeContent(req, res, next) {
       const formatRaw = cut === -1 ? '' : raw.slice(cut + 1);
       const platform = platformRaw === 'x' ? 'twitter' : (platformRaw || 'linkedin');
       const contentType = formatRaw || 'single';
-      const prompt = `Repurpose this ${sourceType} into a ${platform} ${contentType} post:\n\n${sourceText}`;
-      const data = await generateContent({ request: { prompt, platform, contentType, topic: 'general', objective, audience, tone, language: 'English', locale: 'en-US', creativity: 0.6, variants: 1, modelId, callToAction: '', serverConstraints: 'Preserve the source meaning. Do not invent facts.' }, user: req.user, requestId: req.requestId });
+      // The source goes in its own <source_text> block (promptBuilder); only our instruction is the idea.
+      // sourceText is also part of the request, so it stays part of the draft cache key.
+      const prompt = `Repurpose this ${sourceType} (the source text below) into a ${platform} ${contentType} post.`;
+      const data = await generateContent({ request: { prompt, sourceText, platform, contentType, topic: 'general', objective, audience, tone, language: 'English', locale: 'en-US', creativity: 0.6, variants: 1, modelId, callToAction: '', serverConstraints: 'Preserve the source meaning. Do not invent facts.' }, user: req.user, requestId: req.requestId });
       return { output: raw, ...data.variants[0] };
     }));
     const assets = settled.filter((item) => item.status === 'fulfilled').map((item) => item.value);

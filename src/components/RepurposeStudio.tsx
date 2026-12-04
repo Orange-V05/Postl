@@ -13,6 +13,12 @@ import {
 } from 'react-icons/fa';
 
 /* ─── Constants ────────────────────────────────────────────────────────────── */
+// The server rejects longer sources (backend/src/validation/repurpose.schema.js).
+export const SOURCE_MAX_CHARS = 8000;
+// The server accepts 1 to 5 outputs per request.
+const MAX_OUTPUTS = 5;
+
+// Values must stay in SOURCE_TYPES in backend/src/validation/repurpose.schema.js.
 const sourceTypes = [
   { value: 'blog',      label: 'Blog post' },
   { value: 'tweet',     label: 'Tweet or thread' },
@@ -206,7 +212,7 @@ const RepurposeStudio: React.FC = () => {
         if (s.size === 1) return s; // keep at least one selected
         s.delete(value);
       } else {
-        if (s.size >= 6) return s; // max 6
+        if (s.size >= MAX_OUTPUTS) return s; // the server takes at most 5
         s.add(value);
       }
       return s;
@@ -278,6 +284,7 @@ const RepurposeStudio: React.FC = () => {
   };
 
   const wordCount = sourceText.trim().split(/\s+/).filter(Boolean).length;
+  const charsLeft = Math.max(0, SOURCE_MAX_CHARS - sourceText.length);
   const isReady = sourceText.trim().length >= 20 && selectedOutputs.size > 0 && auth?.user;
 
   return (
@@ -324,12 +331,14 @@ const RepurposeStudio: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-medium text-[var(--muted-color)]">Source Content</p>
-                <span className={`text-xs font-mono font-medium ${wordCount < 20 ? 'text-danger' : wordCount > 500 ? 'text-warm' : 'text-accent'}`}>
+                <span className={`text-xs font-mono font-medium ${wordCount < 20 ? 'text-danger' : wordCount > 500 || charsLeft < 500 ? 'text-warm' : 'text-accent'}`}>
                   {wordCount} words {wordCount < 20 ? '(min 20)' : ''}
+                  {charsLeft < 500 ? ` · ${charsLeft.toLocaleString('en-US')} characters left` : ''}
                 </span>
               </div>
               <textarea
                 value={sourceText}
+                maxLength={SOURCE_MAX_CHARS}
                 onChange={e => setSourceText(e.target.value)}
                 placeholder="Paste your blog post, notes, tweet thread, email, or script here..."
                 rows={10}

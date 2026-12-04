@@ -7,8 +7,11 @@ import { ProviderError } from '../providers/provider.interface.js';
 import { analyzeBrief } from './briefAnalyzer.js';
 import { assertPlatformFormat, VARIANT_STRATEGIES } from './contentDefinitions.js';
 import { buildGenerationPrompt, PROMPT_TEMPLATE_VERSION } from './promptBuilder.js';
-import { parseProviderOutput } from './outputParser.js';
+import { looksLikePromptLeak, parseProviderOutput } from './outputParser.js';
 import { benchmarkTiming, scorePlatformFit } from './strategy.service.js';
+import { createLogger } from '../../utils/logger.js';
+
+const logger = createLogger('generation-service');
 
 export async function generateContent({ request, user, requestId }) {
   const compatibility = assertPlatformFormat(request.platform, request.contentType);
@@ -76,6 +79,11 @@ async function generateVariant({ request, user, requestId, strategy, providerNam
         const providerResult = await provider.generate({ prompt, temperature: request.creativity, timeoutMs: env.PROVIDER_TIMEOUT_MS, requestId, model: modelForProvider, ...(seed === undefined ? {} : { seed }) });
         const structured = parseProviderOutput(providerResult.text, request);
         if (!structured.content) throw new ProviderError('provider_empty_output', `${provider.name} returned empty content.`, true, { provider: provider.name });
+        if (looksLikePromptLeak(structured.content)) {
+          // Never log the content itself: it may hold the user's brand text.
+          logger.warn('Provider reply echoed the prompt template; trying the next model', { requestId, provider: provider.name, model: modelForProvider });
+          throw new ProviderError('provider_output_rejected', `${provider.name} returned the prompt instead of a post.`, true, { provider: provider.name });
+        }
         const analysis = scorePlatformFit(structured.content, request);
         const variant = {
           id: crypto.randomUUID(),

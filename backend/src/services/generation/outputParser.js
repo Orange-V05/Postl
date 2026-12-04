@@ -1,4 +1,30 @@
 import { categorizeHashtags } from './strategy.service.js';
+import { UNTRUSTED_TAGS } from './untrusted.js';
+
+// Shapes that only our prompt template produces. A reply holding two or more of them is echoing
+// the instructions rather than writing a post. Ordinary words never count: RULES: and CONSTRAINTS:
+// count only as a header alone on its own line (as in the template), and block names only as tags
+// (<campaign>, </ user_idea >), so "GIVEAWAY RULES: follow us" or "our campaign" is not affected.
+const PROMPT_MARKERS = [
+  /You are POSTL, a senior content strategist/,
+  /Return exactly this JSON shape/,
+  /^[ \t]*CONSTRAINTS:[ \t]*$/m,
+  /^[ \t]*RULES:[ \t]*$/m,
+  /Variant strategy:/,
+  ...UNTRUSTED_TAGS.map((tag) => new RegExp(`<\\s*\\/?\\s*${tag}\\s*>`, 'i')),
+];
+
+/** True when `content` contains two or more distinct prompt-template markers. */
+export function looksLikePromptLeak(content) {
+  const text = String(content || '');
+  if (!text) return false;
+  let found = 0;
+  for (const marker of PROMPT_MARKERS) {
+    if (marker.test(text)) found += 1;
+    if (found >= 2) return true;
+  }
+  return false;
+}
 
 export function parseProviderOutput(text, request) {
   const raw = text || '';

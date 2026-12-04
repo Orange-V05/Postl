@@ -93,6 +93,38 @@ describe('RepurposeStudio Platform Fit', () => {
     expect(body).not.toHaveProperty('fresh');
   });
 
+  it('caps the source at 8,000 characters and shows the characters left near the limit', async () => {
+    render(
+      <AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}>
+        <RepurposeStudio />
+      </AuthContext.Provider>,
+    );
+    const textarea = screen.getByPlaceholderText(/Paste your blog post/);
+    expect(textarea).toHaveAttribute('maxLength', '8000');
+    fireEvent.change(textarea, { target: { value: SOURCE } });
+    expect(screen.queryByText(/characters left/)).not.toBeInTheDocument();
+    fireEvent.change(textarea, { target: { value: 'word '.repeat(1520) } });
+    expect(screen.getByText(/400 characters left/)).toHaveClass('text-warm');
+  });
+
+  it('sends at most 5 targets, the server limit', async () => {
+    const client = await import('../api/client');
+    const repurpose = vi.mocked(client.repurposeContent);
+    repurpose.mockReset();
+    repurpose.mockResolvedValue({ requestId: 'r', assets: [asset('linkedin-single', 70)], failed: [] } as any);
+    render(
+      <AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}>
+        <RepurposeStudio />
+      </AuthContext.Provider>,
+    );
+    for (const label of ['Instagram caption', 'TikTok script', 'Email newsletter', 'Blog outline']) fireEvent.click(screen.getByText(label));
+    expect(screen.getByText('(5 selected)')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Paste your blog post/), { target: { value: SOURCE } });
+    fireEvent.click(screen.getByText('Repurpose content'));
+    await waitFor(() => expect(repurpose).toHaveBeenCalled());
+    expect((repurpose.mock.calls[0][1] as { outputs: string[] }).outputs).toHaveLength(5);
+  });
+
   it('never says "engagement score"; engagement appears only in the disclaimer and the objective option', async () => {
     await renderAndRepurpose([asset('linkedin-single', 85), asset('twitter-single', 40)]);
     const text = document.body.textContent || '';
