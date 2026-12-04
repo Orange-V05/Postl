@@ -21,10 +21,16 @@ export function withFirestoreTimeout<T>(write: Promise<T>, ms: number = FIRESTOR
   return Promise.race([write, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** The message to show when a save fails, with a specific one for a timeout. */
+/**
+ * The message to show when a save fails, with specific ones for a timeout and for a write the
+ * security rules refused (a field past its cap in firestore.rules, or the user is signed out).
+ */
 export function describeSaveError(err: unknown): string {
   if (err instanceof FirestoreTimeoutError) {
     return 'Saving timed out after 15 seconds: the database did not respond. Check your connection and try again. If it keeps happening, the Firestore database may not be set up for this project.';
+  }
+  if (err && typeof err === 'object' && (err as { code?: unknown }).code === 'permission-denied') {
+    return "Couldn't save: one of the fields is longer than POSTL allows, or you're signed out. Shorten it and try again.";
   }
   return 'Failed to save. Please try again.';
 }

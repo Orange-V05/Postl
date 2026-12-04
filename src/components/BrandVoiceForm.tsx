@@ -7,6 +7,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
 import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
+import { BRAND_LIMITS, formatCharCount } from '../lib/fieldLimits';
 import { compileBrandVoice } from '../api/client';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -35,7 +36,7 @@ const empty: BrandProfile = {
   sampleContent: '', complianceNotes: '',
 };
 
-const fields: { key: keyof BrandProfile; label: string; hint: string; textarea?: boolean }[] = [
+const fields: { key: keyof typeof BRAND_LIMITS; label: string; hint: string; textarea?: boolean }[] = [
   { key: 'brandName', label: 'Brand Name', hint: 'The name of this brand voice profile' },
   { key: 'description', label: 'Brand Description', hint: 'What does this brand do and stand for?' },
   { key: 'audience', label: 'Target Audience', hint: 'Who are you speaking to? Age, interests, role' },
@@ -345,6 +346,7 @@ export default function BrandVoiceForm() {
                         value={form[key] as string}
                         onChange={e => update(key, e.target.value)}
                         rows={5}
+                        maxLength={BRAND_LIMITS[key]}
                         placeholder={hint}
                         className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3 text-sm text-[var(--text-color)] placeholder:text-muted/40 focus:outline-none focus:border-accent/50 transition-colors resize-none"
                       />
@@ -352,9 +354,17 @@ export default function BrandVoiceForm() {
                       <input
                         value={form[key] as string}
                         onChange={e => update(key, e.target.value)}
+                        maxLength={BRAND_LIMITS[key]}
                         placeholder={hint}
                         className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3 text-sm text-[var(--text-color)] placeholder:text-muted/40 focus:outline-none focus:border-accent/50 transition-colors"
                       />
+                    )}
+                    {key === 'sampleContent' && (
+                      <p
+                        className={`mt-1 text-right text-xs ${(form.sampleContent || '').length > BRAND_LIMITS.sampleContent ? 'text-danger' : 'text-[var(--muted-color)]'}`}
+                      >
+                        {formatCharCount((form.sampleContent || '').length, BRAND_LIMITS.sampleContent)}
+                      </p>
                     )}
                   </div>
                 ))}

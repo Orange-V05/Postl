@@ -25,4 +25,13 @@ describe('describeSaveError', () => {
     expect(describeSaveError(new FirestoreTimeoutError(15_000))).toMatch(/timed out after 15 seconds/);
     expect(describeSaveError(new Error('x'))).toBe('Failed to save. Please try again.');
   });
+
+  it('explains a write the security rules refused', () => {
+    const denied = Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    expect(describeSaveError(denied)).toBe(
+      "Couldn't save: one of the fields is longer than POSTL allows, or you're signed out. Shorten it and try again.",
+    );
+    const unavailable = Object.assign(new Error('offline'), { code: 'unavailable' });
+    expect(describeSaveError(unavailable)).toBe('Failed to save. Please try again.');
+  });
 });

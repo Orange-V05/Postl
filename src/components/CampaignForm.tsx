@@ -7,6 +7,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
 import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
+import { CAMPAIGN_LIMITS, CAMPAIGN_LIST_LIMITS, splitCommaList, describeListOverLimit } from '../lib/fieldLimits';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaBullseye, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -63,6 +64,12 @@ const fields: { key: keyof Campaign; label: string; hint: string; type?: string;
   { key: 'endDate', label: 'End Date', hint: '', type: 'date' },
   { key: 'notes', label: 'Notes', hint: 'Strategy notes, creative direction, or links', textarea: true },
 ];
+
+/** The character cap for a text field (firestore.rules validCampaign), or undefined for lists and dates. */
+function maxLengthFor(key: keyof Campaign, type?: string): number | undefined {
+  if (type === 'date' || !(key in CAMPAIGN_LIMITS)) return undefined;
+  return CAMPAIGN_LIMITS[key as keyof typeof CAMPAIGN_LIMITS];
+}
 
 export default function CampaignForm() {
   const auth = useContext(AuthContext);
@@ -143,6 +150,14 @@ export default function CampaignForm() {
       setStatus({ type: 'error', message: 'Campaign Name is required.' });
       return;
     }
+    const channels = splitCommaList(form.channels);
+    const tags = splitCommaList(form.tags);
+    const listError = describeListOverLimit('Channels', channels, CAMPAIGN_LIST_LIMITS.channels)
+      || describeListOverLimit('Tags', tags, CAMPAIGN_LIST_LIMITS.tags);
+    if (listError) {
+      setStatus({ type: 'error', message: listError });
+      return;
+    }
 
     setSaving(true);
     setStatus(null);
@@ -155,8 +170,8 @@ export default function CampaignForm() {
         offer: form.offer,
         keyMessage: form.keyMessage,
         CTA: form.CTA,
-        channels: form.channels.split(',').map(s => s.trim()).filter(Boolean),
-        tags: form.tags.split(',').map(s => s.trim()).filter(Boolean),
+        channels,
+        tags,
         status: form.status || 'draft',
         startDate: form.startDate || null,
         endDate: form.endDate || null,
@@ -408,6 +423,7 @@ export default function CampaignForm() {
                         value={form[key] as string || ''}
                         onChange={e => update(key, e.target.value)}
                         rows={4}
+                        maxLength={maxLengthFor(key)}
                         placeholder={hint}
                         className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3 text-sm text-[var(--text-color)] placeholder:text-muted/40 focus:outline-none focus:border-accent/50 transition-colors resize-none"
                       />
@@ -416,6 +432,7 @@ export default function CampaignForm() {
                         type={type || 'text'}
                         value={form[key] as string || ''}
                         onChange={e => update(key, e.target.value)}
+                        maxLength={maxLengthFor(key, type)}
                         placeholder={hint}
                         className="w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3 text-sm text-[var(--text-color)] placeholder:text-muted/40 focus:outline-none focus:border-accent/50 transition-colors"
                       />
