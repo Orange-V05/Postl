@@ -38,6 +38,29 @@ describe('flags.dataControls (spec 012, switched on after QA and review)', () =>
   });
 });
 
+describe('flags.firstRun (specs 018, 019, off while it is built)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  const load = async () => (await import('./flags')).flags.firstRun;
+
+  it.each([[undefined], [''], ['1'], ['TRUE']])('is off when VITE_FLAG_FIRST_RUN is %s', async (value) => {
+    vi.stubEnv('VITE_FLAG_FIRST_RUN', value);
+    vi.resetModules();
+    expect(await load()).toBe(false);
+  });
+
+  it('VITE_FLAG_FIRST_RUN=true turns it on, and the emulated stack sets it', async () => {
+    vi.stubEnv('VITE_FLAG_FIRST_RUN', 'true');
+    vi.resetModules();
+    expect(await load()).toBe(true);
+    const { EMULATOR_WEB_ENV } = await import('./emulatorWebEnv');
+    expect(EMULATOR_WEB_ENV.VITE_FLAG_FIRST_RUN).toBe('true');
+  });
+});
+
 describe('flags.campaigns (spec 022, off is the intended state)', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

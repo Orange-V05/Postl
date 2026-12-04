@@ -20,6 +20,11 @@ export const flags = {
    * intended state (it is not switched on after QA); removed when the weekly plan replaces campaigns.
    */
   campaigns: readFlag(import.meta.env.VITE_FLAG_CAMPAIGNS, false),
+  /**
+   * M2 first run (specs 018, 019): the live voice profile preview in the Your Voice form and the
+   * signature words on the voice card. Off by default until qa-user and the reviewer pass it.
+   */
+  firstRun: readFlag(import.meta.env.VITE_FLAG_FIRST_RUN, false),
 };
 
 export type FlagName = keyof typeof flags;

@@ -19,4 +19,5 @@ export const EMULATOR_WEB_ENV: Readonly<Record<string, string>> = Object.freeze(
   VITE_API_BASE_URL: '',
   // Flagged features are on in the emulated stack so qa-user can test them; production defaults stay in code.
   VITE_FLAG_DATA_CONTROLS: 'true',
+  VITE_FLAG_FIRST_RUN: 'true',
 });
