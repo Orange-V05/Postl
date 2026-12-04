@@ -54,3 +54,7 @@ export function userRateLimit({ name, windowMs, max }) {
 export const aiUserLimit = userRateLimit({ name: 'ai', windowMs: env.AI_USER_RATE_WINDOW_MS, max: env.AI_USER_RATE_MAX });
 // Saving a brand compiles its voice profile (Firestore read and write, no model call).
 export const voiceProfileUserLimit = userRateLimit({ name: 'voice-profile', windowMs: env.AI_USER_RATE_WINDOW_MS, max: env.VOICE_PROFILE_RATE_MAX });
+// Spec 012: exporting reads every document the user owns; deleting writes to all of them.
+export const ACCOUNT_RATE_WINDOW_MS = 10 * 60 * 1000;
+export const accountExportUserLimit = userRateLimit({ name: 'account-export', windowMs: ACCOUNT_RATE_WINDOW_MS, max: 5 });
+export const accountDeleteUserLimit = userRateLimit({ name: 'account-delete', windowMs: ACCOUNT_RATE_WINDOW_MS, max: 3 });

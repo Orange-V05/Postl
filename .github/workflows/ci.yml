@@ -119,6 +119,14 @@ jobs:
       - name: Firestore rules tests
         run: npm run test:rules
 
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+
+      # Spec 012: export and delete my data against the Auth and Firestore emulators (project demo-postl-account).
+      - name: Account data emulator tests
+        run: npm run test:emulator
+
   secrets:
     name: Secret Scan (gitleaks, full history)
     runs-on: ubuntu-latest

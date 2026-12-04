@@ -12,6 +12,7 @@ import modelsRoutes from './routes/models.routes.js';
 import feedbackRoutes from './routes/feedback.routes.js';
 import repurposeRoutes from './routes/repurpose.routes.js';
 import brandVoiceRoutes from './routes/brandVoice.routes.js';
+import accountRoutes from './routes/account.routes.js';
 
 initializeFirebaseAdmin();
 
@@ -48,6 +49,7 @@ export function createApp() {
   api.use(feedbackRoutes);
   api.use(repurposeRoutes);
   api.use(brandVoiceRoutes);
+  api.use(accountRoutes);
 
   app.get('/', (_req, res) => {
     res.json({

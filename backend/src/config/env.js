@@ -64,6 +64,8 @@ const schema = Joi.object({
   AI_USER_RATE_WINDOW_MS: Joi.number().integer().min(1000).default(60 * 1000),
   AI_USER_RATE_MAX: Joi.number().integer().min(1).default(6),
   VOICE_PROFILE_RATE_MAX: Joi.number().integer().min(1).default(20),
+  // Feature flags (COMPANY.md "Feature flags"), read through config/flags.js. Off by default in code.
+  FLAG_DATA_CONTROLS: Joi.boolean().truthy('true').falsy('false').default(false),
 }).unknown(true);
 
 const { value, error } = schema.validate(process.env, { abortEarly: false, convert: true });

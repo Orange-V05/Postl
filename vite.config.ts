@@ -55,7 +55,8 @@ export default defineConfig(({ mode }) => {
       globals: true,
       // The voice engine test is a plain Node script: run it with `node backend/scripts/voice-profile.test.mjs`.
       // The Firestore rules tests need the emulator: run them with `npm run test:rules`.
-      exclude: [...configDefaults.exclude, 'backend/scripts/voice-profile.test.mjs', 'tests/rules/**'],
+      // The *.emulator.test.mjs files need the Auth and Firestore emulators: `npm run test:emulator`.
+      exclude: [...configDefaults.exclude, 'backend/scripts/voice-profile.test.mjs', 'backend/scripts/*.emulator.test.mjs', 'tests/rules/**'],
     },
   };
 });

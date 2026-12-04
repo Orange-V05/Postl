@@ -18,6 +18,7 @@
     "test": "vitest",
     "test:unit": "vitest run",
     "test:rules": "firebase emulators:exec --config firebase.rules-test.json --only firestore --project demo-postl-rules \"vitest run --config vitest.rules.config.ts\"",
+    "test:emulator": "firebase emulators:exec --config firebase.account-test.json --only firestore,auth --project demo-postl-account \"node --test --test-force-exit backend/scripts/account-data.emulator.test.mjs\"",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "config:firebase": "node scripts/verify-firebase-auth-config.mjs",
     "config:firebase:rest": "node scripts/verify-firebase-auth-config.mjs --verify-rest",
