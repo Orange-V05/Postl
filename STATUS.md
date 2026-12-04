@@ -92,3 +92,24 @@ One entry per cycle, newest last. See `COMPANY.md` for goals and how cycles run.
 **Findings for later:** identical briefs return word-for-word identical drafts (POSTL's own cache for an hour on plain Generate, and the provider's), so History collects duplicates; Ctrl+Enter's effect was unclear to the tester; the campaign list's "New" button is inert while the list is empty.
 
 **M0 is complete** (cycles 1–6). Next: the M0 push (with the human's approval), then M1, the Voice Check page behind `voiceCheck`.
+
+**M0 pushed 2026-12-04** (`50a8824..d96bafe`); Render deployed it and logged "Firestore check ok". The human then set new priorities: M1 "Safe" (security) and M2 "First run" (experience), and delegated milestone pushes (COMPANY.md decision log).
+
+## Cycle 7 — 2026-12-04 — M1: frontend dependency audit (spec 007)
+
+**Shipped** (local): `ab66524` `npm audit fix` (no `--force`), an override pinning `@grpc/grpc-js ^1.14.7` under the Firebase SDK (no Firebase release fixes it; grpc isn't in the browser bundle), unused `esbuild` removed; `b2f2bc0` react-router-dom 6 → 7.18.7 with a new routes test (passed on v6 and v7; no code changes needed). Root audit 2 critical / 14 high → **0 / 0** (18 moderate, all jest dev tooling; `--omit=dev` 0). Tests 190 → 201.
+**User test:** signed-out routing passed first; the signed-in run was blocked because the browser pane lost its session when it restarted — which led to spec 020. On the emulated stack: routing, Back/Forward, reloads, all must-not-break paths pass. Reviewer: approved.
+**Findings:** /nope renders a blank page (no 404 route); /login while signed in shows the form.
+
+## Cycle 8 — 2026-12-04 — M1: local emulator stack (spec 020)
+
+**Why:** QA depended on the human's real session (lost when the pane restarted), couldn't test sign-up or account deletion, and wrote QA data into production.
+**Shipped** (local): `13fa62f` backend runs against the Auth and Firestore emulators with `backend/emulator.env` (demo-postl, no key); production refuses any emulator variable — the reviewer caught that a value of `" "` slipped past a trimmed check while the Admin SDK would still skip token signature checks; fixed with a test. `7696dcc` the frontend connects to the emulators only in dev with a flag and a demo- project id; `npm run build` fails if emulator settings reach `dist/`. `a6b5721` `npm run dev:emulated`, a seed user/brand/campaign, launch entries, and qa-user rules: credentials only on the emulated stack. Tests 201 → 234.
+**User test:** on the emulated stack, sign-in, sign-up of a throwaway user, generation with and without a brand (Voice Match 65), repurpose, Library, brand and campaign save and delete all pass; auth and Firestore traffic went only to 127.0.0.1.
+**Findings:** a brand delete was lost when the page reloaded within about a second; a brand-new user sees no hint toward creating a brand (M2 first run); Balanced Cloud and Local Ollama appear available locally while unhealthy; the browser pane stops redrawing when hidden (test environment, not the app).
+
+## Cycle 9 — 2026-12-04 — M1: secret scanning and audit in CI (spec 011)
+
+**Shipped** (local): `9426458` `npm run scan:secrets` (gitleaks v8.28.0, binary or Docker, always redacted, never reads ignored files); `bb6cf27` a CI `secrets` job over full history and `npm audit --audit-level=high` in both build jobs.
+**Verified:** history (111 commits) and working tree clean; the only allowlisted finding is the public Firebase web key in `1c474ab`; a planted fake AWS key is caught (exit 1). The CI job itself runs only on GitHub (first run after the M1 push).
+**User test:** must-not-break pass on the emulated stack.
