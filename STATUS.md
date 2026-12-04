@@ -61,5 +61,34 @@ One entry per cycle, newest last. See `COMPANY.md` for goals and how cycles run.
 - Cycle 5 (M0, operations): at startup the backend does one real Firestore read and logs whether the key works (no key material in the log); `/api/ready` reports that result instead of "Admin initialized".
 - Cycle 6 (M0, operations): fix the backend `npm audit` findings. As of 2026-12-03: 2 critical (`proxy-addr`, `websocket-driver`), 4 high (`@fastify/busboy`, `@grpc/grpc-js`, `body-parser`, `joi`) and 11 moderate, all with non-major fixes available. Gate plus a full qa-user must-not-break run.
 - Then M0 is ready to push.
-- Keys: the human revoked the old keys on 2026-12-03. A retest minutes later showed `8843ce1a` still minting tokens and reading Firestore; recheck before the M0 push.
+- Keys: the human revoked the old keys on 2026-12-03. A retest minutes later showed `8843ce1a` still minting tokens and reading Firestore; recheck before the M0 push. **Rechecked 2026-12-04:** `8843ce1a` is now rejected (UNAUTHENTICATED).
 - Then M1: the Voice Check page, behind `voiceCheck`.
+
+## Cycle 3 — 2026-12-04 — M0: History and Repurpose label their scores (spec 003)
+
+**Shipped** (local): `2000ae3` History and Repurpose show a "Platform Fit N" badge with the studio's explanation (visually hidden text for screen readers), sort "By Platform Fit", read `platformFitScore ?? engagementScore` so old posts keep their score; Repurpose saves `platformFitScore` and sends objective ids the backend recognises (`lead_gen`/`brand_awareness` were unknown and got full marks). `cb1ed57` one `charLimitFor()` per platform and format used by the prompt, Platform Fit and the result view's bar (the frontend's TikTok 2200 / ad 600 disagreed with the backend's 300 / 500); the result view and feedback describe the draft's own platform, format and brief, not the current controls. `94cbbc3` the goal check names the goal in plain words. Tests 109 → 140.
+**User test:** all spec steps pass (TikTok script bar "311 / 1000", LinkedIn "252 / 3000", Repurpose cards with labels, History badges with accessible text). qa-user found the bar named the *current* platform after the controls changed (fixed before commit, reviewer re-approved twice). Could not test old `engagementScore`-only posts in the UI (none exist; covered by unit tests).
+**Process:** intermediate commits verified in a separate worktree. Found a Windows-only checkout issue (a shebang script with CRLF fails under vitest in a fresh clone) — fixed in cycle 6.
+
+## Cycle 4 — 2026-12-04 — M0: the studio works on every platform (spec 004)
+
+**Root cause found by product-lead:** the studio started every platform on "Single Post", which the server rejects for Instagram, TikTok, Email, Blog and Ad — only Twitter and LinkedIn worked without changing the format; "Elevator Pitch" failed everywhere; three Repurpose targets were always rejected.
+**Shipped** (local): `f8be556` the format picker offers only each platform's formats and switches to a valid one; Repurpose targets fixed. `055797b` a failed Generate is an alert notice, not a fake draft. `309d75d` the studio stays mounted across tabs (drafts, variants and a running generation survive) and reloads brands/campaigns when shown. `6921c28` only new drafts type out; variant switches are instant. `de715c9` Regenerate sends `fresh: true` (skips the cache read, random Pollinations seed). Tests 140 → 178; each intermediate commit verified in a worktree.
+**User test:** every platform's format list matches the backend; TikTok, Email (Voice Match 81) and Instagram/Email repurpose all work; Regenerate gives a different draft; a draft and "Variant 2 of 3" survive Library → Repurpose → Studio; a brand deleted while the studio is hidden is cleared from its picker. Reviewer caught a flaky test (5 s timeout) — fixed and re-approved.
+**Findings for later:** "Email Subject" sometimes returns a whole email; repurpose to 2 targets took ~210 s and "Generate 3 variants" ~87 s on the free tier; Regenerate shows the empty placeholder while it runs; "Hashtags 0" in stats while the Hashtags card lists tags; History's format tag is missing on new posts; the brief score labels 53 as "Strong brief".
+
+## Cycle 5 — 2026-12-04 — M0 operations: startup Firestore check (spec 005)
+
+**Shipped** (local): `cf397cf` after the server starts listening it reads one Firestore document (8 s timeout, never blocks or crashes startup) and logs "Firestore check ok: Google accepted the service-account key" or "Firestore check failed" with the code and a plain hint; `/api/ready` reports `firestore {ready, status, code, checkedAt}` from the cached result and re-checks at most every 10 minutes; `/api/health` (Render) unchanged. Tests 178 → 190.
+**Verified live:** the local backend logs "Firestore check ok" (303 ms); the revoked old key gives "Firestore check failed", code UNAUTHENTICATED, the clock/revoked-key hint, and no key material. The reviewer caught that the logger let the error text overwrite the "Firestore check failed" message — fixed, with a test through the real logger.
+**User test:** all must-not-break paths pass; `/api/ready` shows `firestore: ok`.
+**Known gaps (cycle 5):** `/api/ready` stays "pending" where the server never calls `listen` (e.g. a Lambda deploy); `cd backend && npm test` (`node --test`) fails on the vitest-based backend tests (they pass under the root `npm run test:unit`); locally `/api/ready` reports OpenRouter "configured_models_not_found" while "Balanced Cloud" can still be picked.
+
+## Cycle 6 — 2026-12-04 — M0 operations: backend audit and LF checkouts (spec 006)
+
+**Shipped** (local): `46570fe` `npm audit fix` in `backend/` without `--force`: only the lockfile changed, no major bumps (express 5.1.0, firebase-admin 13.10.0, joi 18.x). Audit 2 critical / 4 high / 11 moderate → **0 / 0 / 8**; the 8 are the `uuid` chain that needs firebase-admin 14 (not used by `backend/src`). `f0b768b` `.gitattributes` checks out JS/TS with LF, so a fresh Windows checkout runs every test (verified: 24 files, 190 tests pass in a fresh worktree; before, one suite failed to parse).
+**Verified live:** the local backend restarted on the new packages: Firestore check ok, `/api/health` 200, a malformed JSON body still gets the structured 400.
+**User test:** the full must-not-break run passes (sign-in; generation with and without a brand, Voice Match 73; Generate 3 variants, 88 s; drafts survive Library and back; repurpose; Library badges; brand with voice profile line and campaign saved and deleted; TikTok offers no Single Post; empty brand name gives a clear error; no console errors).
+**Findings for later:** identical briefs return word-for-word identical drafts (POSTL's own cache for an hour on plain Generate, and the provider's), so History collects duplicates; Ctrl+Enter's effect was unclear to the tester; the campaign list's "New" button is inert while the list is empty.
+
+**M0 is complete** (cycles 1–6). Next: the M0 push (with the human's approval), then M1, the Voice Check page behind `voiceCheck`.
