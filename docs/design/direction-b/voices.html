@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Voice · POSTL (Direction B)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>
+(function () {
+  var root = document.documentElement;
+  root.setAttribute('data-theme', new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.querySelector('[data-theme-toggle]');
+    function sync() {
+      var dark = root.getAttribute('data-theme') === 'dark';
+      if (btn) { btn.textContent = dark ? 'Light mode' : 'Dark mode'; btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); }
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        var href = a.getAttribute('href');
+        if (!/\.html(\?|#|$)/.test(href)) return;
+        var u = new URL(href, location.href);
+        if (dark) u.searchParams.set('theme', 'dark'); else u.searchParams.delete('theme');
+        a.setAttribute('href', u.pathname + u.search + u.hash);
+      });
+      var here = new URL(location.href);
+      if (dark) here.searchParams.set('theme', 'dark'); else here.searchParams.delete('theme');
+      history.replaceState(null, '', here);
+    }
+    if (btn) btn.addEventListener('click', function () {
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      sync();
+    });
+    sync();
+  });
+})();
+</script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">POSTL</a>
+    <nav class="nav" aria-label="App">
+      <a href="studio.html">Studio</a>
+      <a href="voices.html" aria-current="page">Your Voice</a>
+      <a href="#">History</a>
+    </nav>
+    <span class="spacer"></span>
+    <div class="top-actions">
+      <button class="theme-toggle" type="button" data-theme-toggle>Dark mode</button>
+      <span class="avatar" aria-label="Signed in as Maya">M</span>
+    </div>
+  </div>
+</header>
+
+<main class="page" style="padding-top:16px">
+  <div class="wrap">
+    <h1 class="display" style="font-size:clamp(44px,7vw,88px)">Your Voice</h1>
+    <p class="lede" style="margin:14px 0 0">Each voice is built from posts you paste. POSTL drafts in it and scores every draft against it.</p>
+
+    <div class="voices-layout">
+      <nav class="card voice-nav" aria-label="Voices">
+        <a class="voice-row" href="#" aria-current="true">
+          <span>
+            <strong>Maya Okafor</strong>
+            <span class="small">Your own voice · 12 posts</span>
+          </span>
+          <figure class="gauge sm" style="--score:82" role="img" aria-label="Median Voice Match of the last 10 drafts: 82">
+            <svg viewBox="0 0 220 124" aria-hidden="true">
+              <path class="g-track" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+              <path class="g-fill" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+            </svg>
+            <figcaption class="gauge-center" aria-hidden="true"><span class="gauge-num">82</span></figcaption>
+          </figure>
+        </a>
+        <a class="voice-row" href="#">
+          <span>
+            <strong>Hollow Oak Bakery</strong>
+            <span class="small">Client · 5 posts</span>
+          </span>
+          <figure class="gauge sm" style="--score:71" role="img" aria-label="Median Voice Match of the last 6 drafts: 71">
+            <svg viewBox="0 0 220 124" aria-hidden="true">
+              <path class="g-track" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+              <path class="g-fill" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+            </svg>
+            <figcaption class="gauge-center" aria-hidden="true"><span class="gauge-num">71</span></figcaption>
+          </figure>
+        </a>
+        <a class="add-row" href="first-run.html">
+          <b>Add a voice</b>
+          <span class="small muted">For yourself or a client. Starts with 3 of their posts.</span>
+        </a>
+        <p class="small muted" style="margin:8px 6px 4px">Dials show the median Voice Match of each voice's recent drafts.</p>
+      </nav>
+
+      <section aria-labelledby="profile-title">
+        <div class="card pad">
+          <div class="voice-hero">
+            <div>
+              <p class="eyebrow" style="margin-bottom:8px">Your own voice</p>
+              <h2 id="profile-title" class="display">Maya Okafor</h2>
+              <p class="small muted" style="margin:8px 0 0">12 posts · high confidence · updates by itself when the posts change</p>
+            </div>
+            <div class="actions">
+              <a class="btn btn-primary" href="studio.html">Draft in this voice</a>
+              <button class="btn" type="button">Edit posts</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-grid">
+          <div class="card pad">
+            <h3 class="display" style="margin:0 0 14px">How Maya writes</h3>
+            <dl class="tiles">
+              <div class="tile"><dt>Sentence length</dt><dd><b>6.6</b><span>words per sentence</span></dd></div>
+              <div class="tile"><dt>Reading ease</dt><dd><b>74</b><span>Flesch, plain</span></dd></div>
+              <div class="tile"><dt>Length</dt><dd><b>380</b><span>characters</span></dd></div>
+              <div class="tile"><dt>"I / my"</dt><dd><b>4.1</b><span>per 100 words</span></dd></div>
+              <div class="tile"><dt>"we / our"</dt><dd><b>0.4</b><span>per 100 words</span></dd></div>
+              <div class="tile"><dt>"you / your"</dt><dd><b>2.8</b><span>per 100 words</span></dd></div>
+              <div class="tile"><dt>Contractions</dt><dd><b>3.2</b><span>per 100 words</span></dd></div>
+              <div class="tile"><dt>Emoji</dt><dd><b>0</b><span>per 100 words</span></dd></div>
+              <div class="tile"><dt>Hashtags</dt><dd><b>0</b><span>per post</span></dd></div>
+            </dl>
+          </div>
+
+          <div class="card pad">
+            <h3 class="display" style="margin:0 0 14px">Words</h3>
+            <p class="label">Signature words</p>
+            <ul class="chips" style="margin-bottom:16px"><li>draft</li><li>teams</li><li>shipped</li><li>small</li><li>notes</li><li>honest</li><li>first</li></ul>
+            <p class="label">Use</p>
+            <ul class="chips" style="margin-bottom:16px"><li>user test</li><li>ship</li></ul>
+            <p class="label">Avoid</p>
+            <ul class="chips avoid" style="margin-bottom:20px"><li>leverage</li><li>synergy</li><li>game-changer</li></ul>
+            <p class="label">Posts (12)</p>
+            <p class="sample">I deleted half the settings page today. Nobody used them. I checked…</p>
+            <p class="sample">Shipped the onboarding rewrite. Honest notes: it took three weeks, not one…</p>
+            <p class="sample">My rule for design reviews: show the draft, not the deck…</p>
+            <a class="small" href="#">Show all 12</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

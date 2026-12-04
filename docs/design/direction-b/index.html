@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POSTL: drafts in your voice, scored against it (Direction B)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>
+(function () {
+  var root = document.documentElement;
+  root.setAttribute('data-theme', new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.querySelector('[data-theme-toggle]');
+    function sync() {
+      var dark = root.getAttribute('data-theme') === 'dark';
+      if (btn) { btn.textContent = dark ? 'Light mode' : 'Dark mode'; btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); }
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        var href = a.getAttribute('href');
+        if (!/\.html(\?|#|$)/.test(href)) return;
+        var u = new URL(href, location.href);
+        if (dark) u.searchParams.set('theme', 'dark'); else u.searchParams.delete('theme');
+        a.setAttribute('href', u.pathname + u.search + u.hash);
+      });
+      var here = new URL(location.href);
+      if (dark) here.searchParams.set('theme', 'dark'); else here.searchParams.delete('theme');
+      history.replaceState(null, '', here);
+    }
+    if (btn) btn.addEventListener('click', function () {
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      sync();
+    });
+    sync();
+  });
+})();
+</script>
+</head>
+<body class="landing">
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">POSTL</a>
+    <nav class="nav" aria-label="Site">
+      <a href="#how">How it works</a>
+      <a href="#measures">What Voice Match measures</a>
+    </nav>
+    <span class="spacer"></span>
+    <div class="top-actions">
+      <button class="theme-toggle" type="button" data-theme-toggle>Dark mode</button>
+      <a class="btn btn-ghost btn-sm hide-sm" href="#">Sign in</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">An AI writing studio that starts from your own posts</p>
+      <h1 class="display">Drafts in your voice. <span class="dim">Scored against it.</span></h1>
+      <div class="hero-foot">
+        <p class="lede">Paste three of your posts. POSTL measures how you write, drafts to match, and tells you how close each draft came, in plain words.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="first-run.html">Start with 3 posts</a>
+          <a class="btn" href="#measures">What the score measures</a>
+        </div>
+      </div>
+
+      <div class="card instrument" aria-labelledby="ex-title">
+        <div class="instrument-head">
+          <p id="ex-title" class="small muted" style="margin:0">Example: one brief, scored against Maya's 12 posts</p>
+          <div class="seg" role="group" aria-label="Which draft to score">
+            <button type="button" data-draft="generic" aria-pressed="false">Generic AI draft</button>
+            <button type="button" data-draft="postl" aria-pressed="true">POSTL draft</button>
+          </div>
+        </div>
+
+        <div class="draft-cell">
+          <p class="draft-text" data-show="postl">I shipped a redesign last week. Nobody noticed.
+
+That's the point. Small changes, tested with five people, fixed before launch.
+
+My notes from the week are below. Take what's useful.</p>
+          <p class="draft-text" data-show="generic" hidden>Excited to share some insights on product design! In today's fast-paced world, leveraging user feedback is absolutely crucial for delivering seamless experiences that truly resonate with your audience. Let's dive in! #design #UX #innovation</p>
+        </div>
+
+        <div class="gauge-cell">
+          <figure class="gauge" id="hero-gauge" style="--score:86" role="img" aria-label="Voice Match 86 out of 100: sounds like you">
+            <svg viewBox="0 0 220 124" aria-hidden="true">
+              <path class="g-track" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+              <path class="g-fill" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+              <line class="g-tick" x1="141.5" y1="15" x2="144" y2="7.4"/>
+              <line class="g-tick" x1="192.5" y1="52" x2="199" y2="47.3"/>
+            </svg>
+            <figcaption class="gauge-center" aria-hidden="true">
+              <span class="gauge-num" data-num>86</span>
+              <span class="gauge-label" data-label>Sounds like you</span>
+            </figcaption>
+          </figure>
+          <p class="gauge-key">Voice Match, 0 to 100. Marks at 60 and 80.</p>
+        </div>
+
+        <div>
+          <div class="score-title"><b>Why</b><span class="small muted">style, not quality</span></div>
+          <ul class="notes" data-show="postl">
+            <li>Uses 3 of your signature words: shipped, small, notes.</li>
+            <li>Runs shorter than your posts (176 vs 380 characters).</li>
+          </ul>
+          <ul class="notes" data-show="generic" hidden>
+            <li>Sentences run longer than yours (11.3 vs 6.6 words per sentence).</li>
+            <li>Uses more hashtags than you (3 vs 0 per post).</li>
+            <li>Reads denser than you usually write (31 vs 74 Flesch score).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="how">
+    <div class="wrap">
+      <h2 class="display">Three steps, starting from your posts.</h2>
+      <ol class="step-cards">
+        <li class="card pad"><h3>Paste three posts</h3><p class="muted" style="margin:0">Anything you wrote yourself. POSTL measures sentence length, reading ease, pronouns, punctuation and the words you keep coming back to.</p></li>
+        <li class="card pad"><h3>Get a draft in your voice</h3><p class="muted" style="margin:0">Give it a brief and a platform. The draft is written to match the profile it just built.</p></li>
+        <li class="card pad"><h3>See how close it got</h3><p class="muted" style="margin:0">Every draft gets a Voice Match score from 0 to 100 and up to three notes on where it differs from you.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" id="measures" style="padding-top:0">
+    <div class="wrap">
+      <div class="inverse">
+        <h2 class="display">What Voice Match measures</h2>
+        <div>
+          <p>How closely a draft's style matches your own posts: sentence length, reading ease, punctuation, pronouns, emoji, hashtags and length, plus any words you've asked it to avoid.</p>
+          <p class="muted" style="margin:0">It doesn't check facts or judge whether a post is good, and it doesn't predict reach or engagement. It tells you whether the draft sounds like you.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var data = {
+    postl: { score: 86, label: 'Sounds like you' },
+    generic: { score: 38, label: 'Off voice' }
+  };
+  var gauge = document.getElementById('hero-gauge');
+  var buttons = document.querySelectorAll('[data-draft]');
+  buttons.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var key = b.getAttribute('data-draft');
+      buttons.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      document.querySelectorAll('[data-show]').forEach(function (el) { el.hidden = el.getAttribute('data-show') !== key; });
+      gauge.style.setProperty('--score', data[key].score);
+      gauge.querySelector('[data-num]').textContent = data[key].score;
+      gauge.querySelector('[data-label]').textContent = data[key].label;
+      gauge.setAttribute('aria-label', 'Voice Match ' + data[key].score + ' out of 100: ' + data[key].label.toLowerCase());
+    });
+  });
+})();
+</script>
+</body>
+</html>

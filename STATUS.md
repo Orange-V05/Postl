@@ -113,3 +113,37 @@ One entry per cycle, newest last. See `COMPANY.md` for goals and how cycles run.
 **Shipped** (local): `9426458` `npm run scan:secrets` (gitleaks v8.28.0, binary or Docker, always redacted, never reads ignored files); `bb6cf27` a CI `secrets` job over full history and `npm audit --audit-level=high` in both build jobs.
 **Verified:** history (111 commits) and working tree clean; the only allowlisted finding is the public Firebase web key in `1c474ab`; a planted fake AWS key is caught (exit 1). The CI job itself runs only on GitHub (first run after the M1 push).
 **User test:** must-not-break pass on the emulated stack.
+
+## Visual identity — two directions for the human to pick (2026-12-04)
+
+Built by the designer as static mockups (`docs/design/`, open `http://127.0.0.1:3005/docs/design/index.html` with the dev server running). Same content on every screen so only the style differs. Both use paper/near-black surfaces, no gradient or blur, Geist for UI text, one accent only on the Voice Match dial and primary actions, and copy that says what each score measures.
+
+### Direction A — "Editorial"
+Fraunces (serif display) + Geist. Warm paper `#F6F1E8` / near-black `#141210`. One accent: vermilion `#D13B0C` in both themes. Dial: a thin full ring with a large serif number. Feels like a well-set page; the dial is the only loud thing. Risk: may feel more like a publication than a tool on dense screens.
+
+| Landing (light) | Landing (dark) |
+|---|---|
+| ![](docs/design/screens/a-landing-light.jpg) | ![](docs/design/screens/a-landing-dark.jpg) |
+| **Studio result (light)** | **Studio result (dark)** |
+| ![](docs/design/screens/a-studio-light.jpg) | ![](docs/design/screens/a-studio-dark.jpg) |
+| **First run (light)** | **Your Voice (light)** |
+| ![](docs/design/screens/a-first-run-light.jpg) | ![](docs/design/screens/a-voices-light.jpg) |
+| **Landing, 375 px** | **Studio result, 375 px** |
+| ![](docs/design/screens/a-landing-375.jpg) | ![](docs/design/screens/a-studio-375.jpg) |
+
+### Direction B — "Instrument"
+Bricolage Grotesque (condensed, heavy) + Geist. Cool paper `#F3F4F6` / near-black `#0B0C0E`. Accent: ultramarine `#3D2BFF`, lifted to `#7B6CFF` in dark mode for contrast (same hue). Dial: a thick half-circle gauge with small marks at 60 ("close") and 80 ("sounds like you"). Feels like an instrument you check your work against. Risk: louder and closer to generic SaaS; the band marks could read as HUD-like.
+
+| Landing (light) | Landing (dark) |
+|---|---|
+| ![](docs/design/screens/b-landing-light.jpg) | ![](docs/design/screens/b-landing-dark.jpg) |
+| **Studio result (light)** | **Studio result (dark)** |
+| ![](docs/design/screens/b-studio-light.jpg) | ![](docs/design/screens/b-studio-dark.jpg) |
+| **First run (light)** | **Your Voice (light)** |
+| ![](docs/design/screens/b-first-run-light.jpg) | ![](docs/design/screens/b-voices-light.jpg) |
+| **Landing, 375 px** | **Studio result, 375 px** |
+| ![](docs/design/screens/b-landing-375.jpg) | ![](docs/design/screens/b-studio-375.jpg) |
+
+Dark versions of first run and Your Voice are in `docs/design/screens/` too. Not yet real: the "median Voice Match of recent drafts" on voice cards (the engine doesn't compute it yet). Fonts are loaded from Google Fonts in the mockups; the build will self-host them (needed for the Content Security Policy).
+
+**Waiting for the human's pick.** M2 (Voice first) is built in the current look meanwhile and restyled in M3.

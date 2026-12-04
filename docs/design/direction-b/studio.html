@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · POSTL (Direction B)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>
+(function () {
+  var root = document.documentElement;
+  root.setAttribute('data-theme', new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.querySelector('[data-theme-toggle]');
+    function sync() {
+      var dark = root.getAttribute('data-theme') === 'dark';
+      if (btn) { btn.textContent = dark ? 'Light mode' : 'Dark mode'; btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); }
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        var href = a.getAttribute('href');
+        if (!/\.html(\?|#|$)/.test(href)) return;
+        var u = new URL(href, location.href);
+        if (dark) u.searchParams.set('theme', 'dark'); else u.searchParams.delete('theme');
+        a.setAttribute('href', u.pathname + u.search + u.hash);
+      });
+      var here = new URL(location.href);
+      if (dark) here.searchParams.set('theme', 'dark'); else here.searchParams.delete('theme');
+      history.replaceState(null, '', here);
+    }
+    if (btn) btn.addEventListener('click', function () {
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      sync();
+    });
+    sync();
+  });
+})();
+</script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">POSTL</a>
+    <nav class="nav" aria-label="App">
+      <a href="studio.html" aria-current="page">Studio</a>
+      <a href="voices.html">Your Voice</a>
+      <a href="#">History</a>
+    </nav>
+    <span class="spacer"></span>
+    <div class="top-actions">
+      <button class="theme-toggle" type="button" data-theme-toggle>Dark mode</button>
+      <span class="avatar" aria-label="Signed in as Maya">M</span>
+    </div>
+  </div>
+</header>
+
+<main class="page" style="padding-top:16px">
+  <div class="wrap">
+    <h1 class="sr-only">Studio</h1>
+    <div class="card brief-bar" aria-label="Brief">
+      <span class="brief-text">Running user tests on no budget. What I did on the checkout project and what it caught.</span>
+      <span class="pill">Maya Okafor</span>
+      <span class="pill">LinkedIn post</span>
+      <span class="pill">Education</span>
+      <button class="btn btn-sm" type="button">Edit brief</button>
+    </div>
+
+    <div class="studio-grid">
+      <article class="card draft-card" aria-labelledby="draft-title">
+        <div class="draft-head">
+          <h2 id="draft-title" class="display" style="font-size:24px;letter-spacing:-0.02em">Draft 1 of 2</h2>
+          <div class="seg" role="group" aria-label="Choose draft">
+            <button type="button" aria-pressed="true">Draft 1</button>
+            <button type="button" aria-pressed="false">Draft 2</button>
+          </div>
+        </div>
+        <div class="draft-body">
+          <p class="draft-text">Five user tests cost me nothing last month.
+
+I asked five people from my last project to try the new checkout. Twenty minutes each. I watched and said nothing.
+
+Three of them missed the same button. I'd have shipped that.
+
+You don't need a lab. You need five people and the patience to stay quiet.
+
+What's the cheapest test you've run?</p>
+        </div>
+        <div class="char-line">
+          <span class="num">352 / 3,000 characters</span>
+          <span class="bar" aria-hidden="true"><span style="width:11.7%"></span></span>
+        </div>
+        <div class="draft-actions">
+          <button class="btn btn-primary" type="button">Copy draft</button>
+          <button class="btn" type="button">Edit</button>
+          <button class="btn" type="button">Save to history</button>
+          <button class="btn btn-ghost" type="button">Draft again</button>
+        </div>
+      </article>
+
+      <aside class="rail" aria-label="Scores">
+        <div class="card pad">
+          <div class="score-title"><b>Voice Match</b><span class="small muted">against 12 posts</span></div>
+          <figure class="gauge" style="--score:81" role="img" aria-label="Voice Match 81 out of 100: sounds like you">
+            <svg viewBox="0 0 220 124" aria-hidden="true">
+              <path class="g-track" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+              <path class="g-fill" d="M20 112 A90 90 0 0 1 200 112" pathLength="100"/>
+              <line class="g-tick" x1="141.5" y1="15" x2="144" y2="7.4"/>
+              <line class="g-tick" x1="192.5" y1="52" x2="199" y2="47.3"/>
+            </svg>
+            <figcaption class="gauge-center" aria-hidden="true">
+              <span class="gauge-num">81</span>
+              <span class="gauge-label">Sounds like you</span>
+            </figcaption>
+          </figure>
+          <p class="gauge-key" style="margin-bottom:16px">Marks at 60 (close) and 80 (sounds like you).</p>
+          <ul class="notes">
+            <li>Sentences run longer than yours (8.1 vs 6.6 words per sentence).</li>
+            <li>Reads denser than you usually write (62 vs 74 Flesch score).</li>
+          </ul>
+          <p class="measures">Measures how closely this draft's style matches your posts: sentence length, reading ease, punctuation, pronouns, emoji, hashtags and length. It doesn't predict reach or engagement.</p>
+        </div>
+
+        <div class="card pad">
+          <div class="fit-row">
+            <span>Platform Fit</span>
+            <b class="num">85</b>
+            <span class="fit-pill">Strong</span>
+          </div>
+          <p class="measures" style="margin-top:8px">Checks length, opening line, formatting, your goal and a next step for LinkedIn. A rule of thumb, not a prediction of reach.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+</body>
+</html>

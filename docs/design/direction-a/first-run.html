@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paste 3 of your posts · POSTL (Direction A)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..700,0..100;1,9..144,300..700,0..100&family=Geist:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>
+(function () {
+  var root = document.documentElement;
+  root.setAttribute('data-theme', new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light');
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.querySelector('[data-theme-toggle]');
+    function sync() {
+      var dark = root.getAttribute('data-theme') === 'dark';
+      if (btn) { btn.textContent = dark ? 'Light mode' : 'Dark mode'; btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); }
+      document.querySelectorAll('a[href]').forEach(function (a) {
+        var href = a.getAttribute('href');
+        if (!/\.html(\?|#|$)/.test(href)) return;
+        var u = new URL(href, location.href);
+        if (dark) u.searchParams.set('theme', 'dark'); else u.searchParams.delete('theme');
+        a.setAttribute('href', u.pathname + u.search + u.hash);
+      });
+      var here = new URL(location.href);
+      if (dark) here.searchParams.set('theme', 'dark'); else here.searchParams.delete('theme');
+      history.replaceState(null, '', here);
+    }
+    if (btn) btn.addEventListener('click', function () {
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      sync();
+    });
+    sync();
+  });
+})();
+</script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="index.html">POSTL</a>
+    <span class="spacer"></span>
+    <div class="top-actions">
+      <span class="small muted">Step 1 of 3</span>
+      <button class="theme-toggle" type="button" data-theme-toggle>Dark mode</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="wrap">
+    <div class="progress" aria-hidden="true"><span class="on"></span><span></span><span></span></div>
+    <p class="kicker">Your voice</p>
+    <h1 class="display" style="font-size:clamp(38px,5.6vw,64px)">Paste 3 of your posts</h1>
+    <p class="lede" style="margin-top:16px">Posts you wrote yourself work best, from any platform. POSTL measures how you write and drafts to match. Your posts are saved with your voice, and you can delete them at any time.</p>
+
+    <div class="fr-grid">
+      <form onsubmit="return false" aria-label="Your posts">
+        <div class="post-field">
+          <label class="label" for="p1">Post 1</label>
+          <textarea class="field" id="p1" rows="5">I deleted half the settings page today.
+
+Nobody used them. I checked. Twelve toggles, two clicks a month.
+
+Small teams don't need more options. They need fewer, better ones.</textarea>
+          <div class="meta"><span>Measured</span><span class="num">168 characters</span></div>
+        </div>
+        <div class="post-field">
+          <label class="label" for="p2">Post 2</label>
+          <textarea class="field" id="p2" rows="5">Shipped the onboarding rewrite. Honest notes:
+
+It took three weeks, not one. The first draft was too clever. Five user tests fixed it.
+
+Write the boring version first.</textarea>
+          <div class="meta"><span>Measured</span><span class="num">165 characters</span></div>
+        </div>
+        <div class="post-field">
+          <label class="label" for="p3">Post 3</label>
+          <textarea class="field" id="p3" rows="5">My rule for design reviews: show the draft, not the deck.
+
+Teams argue less about real screens. You learn more in ten minutes.
+
+Try it on your next review.</textarea>
+          <div class="meta"><span>Measured</span><span class="num">151 characters</span></div>
+        </div>
+        <button class="btn btn-quiet btn-sm" type="button" style="padding-left:0">Add another post</button>
+      </form>
+
+      <aside class="panel panel-pad profile-card" aria-labelledby="vp-title" aria-live="polite">
+        <h2 id="vp-title" class="display" style="font-size:30px">Your voice so far</h2>
+        <p class="small muted" style="margin:0">Updates as you paste. Nothing here is sent to the model.</p>
+
+        <div class="stat-row">
+          <div><b class="num">3</b><span class="small muted">posts measured</span></div>
+          <div><b>Medium</b><span class="small muted">confidence. 8 or more posts gives high.</span></div>
+        </div>
+
+        <table class="traits">
+          <caption class="sr-only">Your style, measured from 3 posts</caption>
+          <tr><th scope="row">Sentence length</th><td><b>6.6</b><span>words per sentence</span></td></tr>
+          <tr><th scope="row">Reading ease</th><td><b>74</b><span>Flesch, plain</span></td></tr>
+          <tr><th scope="row">"I / my"</th><td><b>4.1</b><span>per 100 words</span></td></tr>
+          <tr><th scope="row">"we / our"</th><td><b>0.4</b><span>per 100 words</span></td></tr>
+          <tr><th scope="row">"you / your"</th><td><b>2.8</b><span>per 100 words</span></td></tr>
+          <tr><th scope="row">Emoji and hashtags</th><td><b>None</b></td></tr>
+        </table>
+
+        <p class="label" style="margin-top:18px">Signature words</p>
+        <ul class="chips">
+          <li>draft</li><li>teams</li><li>first</li><li>small</li><li>notes</li>
+        </ul>
+      </aside>
+    </div>
+
+    <hr class="rule" style="margin-top:36px">
+    <div class="fr-foot">
+      <a class="btn btn-quiet" href="index.html" style="padding-left:0">Back</a>
+      <div class="actions">
+        <span class="small muted hide-sm">Next: your first draft, scored against this voice</span>
+        <a class="btn btn-primary" href="studio.html">Draft my first post</a>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
