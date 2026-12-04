@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../../context/AuthContext';
 import { db } from '../../firebase';
 import { loadOwnedDocs } from '../../lib/ownedDocs';
@@ -69,14 +69,19 @@ interface ContextSelectorProps {
   brandId: string;
   campaignId: string;
   onChange: (next: { brand: BrandOption | null; campaign: CampaignOption | null; brandId: string; campaignId: string }) => void;
+  /** Changing it reloads the brand and campaign lists (e.g. when the studio is shown again). */
+  reloadKey?: number;
 }
 
 const selectClass = 'w-full rounded-lg border border-[var(--hairline-strong)] bg-[var(--input-bg)] px-3 py-2 text-xs text-[var(--text-color)] focus:border-accent/50 focus:outline-none';
 
-const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, onChange }) => {
+const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, onChange, reloadKey = 0 }) => {
   const auth = useContext(AuthContext);
   const [brands, setBrands] = useState<BrandOption[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
+  // The selection as it is when a reload finishes, without making the reload depend on it.
+  const selection = useRef({ brandId, campaignId, onChange });
+  selection.current = { brandId, campaignId, onChange };
 
   useEffect(() => {
     const uid = auth?.user?.uid;
@@ -87,11 +92,19 @@ const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, 
       loadOwnedDocs<CampaignOption>(db, 'campaigns', uid).catch(() => []),
     ]).then(([b, c]) => {
       if (cancelled) return;
+      const active = c.filter((item) => item.status !== 'archived' && item.status !== 'completed');
       setBrands(b);
-      setCampaigns(c.filter((item) => item.status !== 'archived' && item.status !== 'completed'));
+      setCampaigns(active);
+      // Audience and CTA are read from these objects, so a selected brand or campaign takes its
+      // reloaded version, and one that was deleted (or is no longer offered) is cleared.
+      const { brandId: currentBrandId, campaignId: currentCampaignId, onChange: emitChange } = selection.current;
+      if (!currentBrandId && !currentCampaignId) return;
+      const brand = b.find((item) => item.id === currentBrandId) || null;
+      const campaign = active.find((item) => item.id === currentCampaignId) || null;
+      emitChange({ brandId: brand ? currentBrandId : '', campaignId: campaign ? currentCampaignId : '', brand, campaign });
     });
     return () => { cancelled = true; };
-  }, [auth?.user?.uid]);
+  }, [auth?.user?.uid, reloadKey]);
 
   if (brands.length === 0 && campaigns.length === 0) return null;
 

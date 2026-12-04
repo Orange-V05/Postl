@@ -124,8 +124,21 @@ const describeMissingVariants = (received: number, asked: number, failed: Array<
   return `${received} of ${asked} drafts. ${missing === 1 ? 'One' : missing === 2 ? 'Two' : missing} didn't finish: ${reasons}. For a new set, press Generate again in a minute.`;
 };
 
-const GeneratePost: React.FC = () => {
+interface GeneratePostProps {
+  /** False while another Dashboard tab is open; the studio stays mounted so nothing on it is lost. */
+  active?: boolean;
+}
+
+const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
   const auth = useContext(AuthContext);
+  // Bumped each time the studio is shown again, so the brand and campaign lists reload
+  // (a brand created, edited or deleted in the Brand tab is reflected without a page reload).
+  const [contextReloadKey, setContextReloadKey] = useState(0);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) setContextReloadKey((key) => key + 1);
+    wasActive.current = active;
+  }, [active]);
   const store = useStore();
   const prefs = store?.prefs || fallbackPrefs;
   const setPrefs = store?.setPrefs || (() => undefined);
@@ -382,7 +395,7 @@ const GeneratePost: React.FC = () => {
             <TopicSelector topic={topic} setTopic={setTopic} />
             <FormatSelector platform={platform} contentType={contentType} setContentType={setContentType} />
             <ToneSelector tone={prefs.tone} setTone={(t) => setPrefs({ tone: t })} />
-            <ContextSelector brandId={context.brandId} campaignId={context.campaignId} onChange={setContext} />
+            <ContextSelector brandId={context.brandId} campaignId={context.campaignId} onChange={setContext} reloadKey={contextReloadKey} />
           </div>
 
           <PromptInputArea

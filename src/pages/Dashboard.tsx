@@ -118,8 +118,8 @@ const AnalyticsPanel: React.FC = () => {
   );
 };
 
-const panels: Record<TabId, React.ReactNode> = {
-  generate: <GeneratePost />,
+// The studio is not here: it is rendered once below and only hidden, so its draft survives a tab switch.
+const panels: Record<Exclude<TabId, "generate">, React.ReactNode> = {
   history: <PostHistory />,
   repurpose: <RepurposeStudio />,
   brand: <BrandVoiceForm />,
@@ -191,16 +191,28 @@ const Dashboard: React.FC = () => {
         </header>
 
         <main className="flex-grow">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.2, ease }}
-            >
-              {panels[activeTab]}
-            </motion.div>
+          {/* Always mounted; `hidden` is display: none, so it adds no height while another tab is open. */}
+          <div hidden={activeTab !== "generate"} data-testid="studio-panel">
+            <GeneratePost active={activeTab === "generate"} />
+          </div>
+          {/* `custom` is the tab being opened: going back to the studio, the old panel leaves at once
+              instead of fading out underneath the studio. */}
+          <AnimatePresence mode="wait" custom={activeTab}>
+            {activeTab !== "generate" && (
+              <motion.div
+                key={activeTab}
+                custom={activeTab}
+                variants={{
+                  exit: (next: TabId) => (next === "generate" ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -4 }),
+                }}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : "exit"}
+                transition={{ duration: 0.2, ease }}
+              >
+                {panels[activeTab]}
+              </motion.div>
+            )}
           </AnimatePresence>
         </main>
       </div>
