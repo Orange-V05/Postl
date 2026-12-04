@@ -10,6 +10,9 @@ import { loadOwnedDocs } from '../lib/ownedDocs';
 import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
 import { BRAND_LIMITS, formatCharCount } from '../lib/fieldLimits';
 import { compileBrandVoice } from '../api/client';
+import { flags } from '../config/flags';
+import { countsParagraphsAsPosts, splitPosts } from '../lib/voiceEngine';
+import VoiceProfilePreview, { SeparatorCode } from './voice/VoiceProfilePreview';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaFingerprint, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -28,8 +31,11 @@ interface BrandProfile {
   sampleContent: string;
   complianceNotes: string;
   // Written by the server when the brand is saved; read-only here.
-  voiceProfile?: { sampleCount: number; confidence: string } | null;
+  voiceProfile?: { sampleCount: number; confidence: string; signatureWords?: string[] } | null;
 }
+
+/** Signature words shown on a voice card (spec 018). */
+const CARD_SIGNATURE_WORDS = 3;
 
 const empty: BrandProfile = {
   brandName: '', description: '', audience: '', industry: '',
@@ -49,15 +55,11 @@ const fields: { key: keyof typeof BRAND_LIMITS; label: string; hint: string; tex
   { key: 'sampleContent', label: 'Sample Content', hint: 'Paste 3–10 representative posts, separated by a blank line', textarea: true },
 ];
 
-function analyzeVoice(sample: string) {
-  const words = sample.trim().split(/\s+/).filter(Boolean);
-  return {
-    status: sample ? 'draft-analysis' : 'needs-samples',
-    averageWordsPerSample: words.length,
-    suggestedAttributes: words.length > 80 ? ['detailed', 'context-rich'] : ['concise'],
-    caveat: 'Heuristic draft only. Edit it before relying on it for your voice.',
-  };
-}
+// With the live preview (flag firstRun), posts are separated by --- so a post can keep its paragraphs.
+// Used as the placeholder; the hint above the field shows the same words with --- in monospace.
+const SAMPLE_HINT_FIRST_RUN = 'Paste 3–10 of your posts. Put a line with --- between posts.';
+const hintFor = (key: keyof typeof BRAND_LIMITS, hint: string) =>
+  (key === 'sampleContent' && flags.firstRun ? SAMPLE_HINT_FIRST_RUN : hint);
 
 export default function BrandVoiceForm() {
   const auth = useContext(AuthContext);
@@ -72,6 +74,10 @@ export default function BrandVoiceForm() {
   // "Voice X saved." shown on the list after the form closes; cleared by the next action.
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  // Signature words from the last compile response, by brand id, until the stored profile loads.
+  const [compiledWords, setCompiledWords] = useState<Record<string, string[]>>({});
+  const cardSignatureWords = (profile: BrandProfile) =>
+    (compiledWords[profile.id ?? ''] ?? profile.voiceProfile?.signatureWords ?? []).slice(0, CARD_SIGNATURE_WORDS);
 
   const fetchProfiles = useCallback(async () => {
     if (!auth?.user || !db) { setLoading(false); return; }
@@ -117,7 +123,9 @@ export default function BrandVoiceForm() {
   // The brand is already saved; a missing voice profile only means it is compiled at generation time instead.
   const compileVoiceProfile = async (brandId: string) => {
     try {
-      await compileBrandVoice(await auth!.getToken(), brandId);
+      const result = await compileBrandVoice(await auth!.getToken(), brandId);
+      const words = result?.voiceProfile?.signatureWords;
+      if (Array.isArray(words)) setCompiledWords(cur => ({ ...cur, [brandId]: words }));
     } catch (err) {
       console.warn('Voice profile compile failed; it will be built when you generate:', err);
     }
@@ -150,7 +158,7 @@ export default function BrandVoiceForm() {
         complianceNotes: form.complianceNotes,
         preferredToneDimensions: ['clear', 'credible', 'useful'],
         formattingPreferences: { paragraphLength: 'short', emojiPreference: 'moderate', sentenceLength: 'mixed' },
-        voiceAnalysis: analyzeVoice(form.sampleContent),
+        // No `voiceAnalysis` any more (spec 018): the server compiles the real voice profile.
         updatedAt: serverTimestamp(),
       };
 
@@ -266,6 +274,9 @@ export default function BrandVoiceForm() {
                         {profile.voiceProfile ? (
                           <p className="text-xs text-[var(--muted-color)] mt-1">
                             Voice profile: {profile.voiceProfile.sampleCount} sample{profile.voiceProfile.sampleCount === 1 ? '' : 's'}, {profile.voiceProfile.confidence} confidence
+                            {flags.firstRun && cardSignatureWords(profile).length > 0 && (
+                              <span data-testid="card-signature-words">. Signature words: {cardSignatureWords(profile).join(', ')}</span>
+                            )}
                           </p>
                         ) : !profile.sampleContent?.trim() && (
                           <p className="text-xs text-[var(--muted-color)] mt-1">Add writing samples to get a Voice Match score</p>
@@ -352,13 +363,17 @@ export default function BrandVoiceForm() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {fields.map(({ key, label, hint, textarea }) => (
+                {fields.map(({ key, label, hint: baseHint, textarea }) => { const hint = hintFor(key, baseHint); return (
                   <div key={key} className={textarea ? 'md:col-span-2' : ''}>
                     <label className="block text-xs font-medium text-[var(--muted-color)] mb-1.5">
                       {label}
                       {key === 'brandName' && <span className="text-danger ml-0.5">*</span>}
                     </label>
-                    <p className="text-xs text-[var(--muted-color)] opacity-70 mb-2">{hint}</p>
+                    <p data-testid={`hint-${key}`} className="text-xs text-[var(--muted-color)] opacity-70 mb-2">
+                      {key === 'sampleContent' && flags.firstRun
+                        ? <>Paste 3–10 of your posts. Put a line with <SeparatorCode /> between posts.</>
+                        : hint}
+                    </p>
                     {textarea ? (
                       <textarea
                         value={form[key] as string}
@@ -384,8 +399,14 @@ export default function BrandVoiceForm() {
                         {formatCharCount((form.sampleContent || '').length, BRAND_LIMITS.sampleContent)}
                       </p>
                     )}
+                    {key === 'sampleContent' && flags.firstRun && (
+                      <VoiceProfilePreview
+                        posts={splitPosts(form.sampleContent)}
+                        paragraphsCountedAsPosts={countsParagraphsAsPosts(form.sampleContent)}
+                      />
+                    )}
                   </div>
-                ))}
+                ); })}
               </div>
 
               <AnimatePresence>

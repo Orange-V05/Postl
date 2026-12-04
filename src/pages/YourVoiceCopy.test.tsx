@@ -82,7 +82,10 @@ describe('Dashboard says "Your Voice", not "Brand"', () => {
     for (const name of ['Library', 'Repurpose', 'Your Voice', 'Campaign', 'Analytics']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(name));
-      if (name === 'Your Voice') await screen.findByText('Roastery');
+      // The studio stays mounted (hidden) with "Roastery" in its Voice picker, so look only outside
+      // hidden panels: otherwise this matched the hidden option before the card loaded, and failed
+      // with "multiple elements" when the card had already loaded (a race under a loaded run).
+      if (name === 'Your Voice') await screen.findByText('Roastery', { selector: 'p', ignore: 'script, style, [hidden] *' });
       expectNoBrandWording();
     }
   }, 15_000);
@@ -142,7 +145,9 @@ describe('BrandVoiceForm copy', () => {
     expect(screen.queryByTestId('voice-saved-notice')).not.toBeInTheDocument();
   });
 
-  it('stores a caveat that says "voice", not "Brand Voice DNA" (spec 017)', async () => {
+  // Spec 018 removed the client-side "voiceAnalysis" (and its caveat text) from new saves;
+  // the stored payload carries no wording at all, so it cannot say "brand".
+  it('stores no voiceAnalysis and no "Heuristic draft" caveat (specs 017, 018)', async () => {
     const { addDoc } = await import('firebase/firestore');
     vi.mocked(addDoc).mockClear();
     renderWithAuth(<BrandVoiceForm />);
@@ -150,9 +155,9 @@ describe('BrandVoiceForm copy', () => {
     fireEvent.change(await screen.findByPlaceholderText(/Whose voice is this/), { target: { value: 'QA Voice' } });
     fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
     await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));
-    const payload = vi.mocked(addDoc).mock.calls[0][1] as { voiceAnalysis: { caveat: string } };
-    expect(payload.voiceAnalysis.caveat).toMatch(/voice/i);
-    expect(payload.voiceAnalysis.caveat).not.toMatch(/brand/i);
+    const payload = vi.mocked(addDoc).mock.calls[0][1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('voiceAnalysis');
+    expect(JSON.stringify(payload)).not.toMatch(/Heuristic draft|brand voice/i);
   });
 
   it('gives no left/right directions, which are wrong when the list sits above at 375 px (spec 017)', async () => {
