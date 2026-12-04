@@ -23,6 +23,8 @@ export function useMeridian(darkMode: boolean) {
           root: document.querySelector('.app-layer'),
           themeRoot: document.querySelector('#root > div'),
           exclude: 'nav, header, input, textarea, select, button, [role=dialog], [role=alert], [role=status], .mesh',
+          // The tape ruler and its readout covered the score panels at narrow widths (spec 017).
+          ruler: false,
         });
       });
     }, 300);
