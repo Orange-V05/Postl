@@ -1,0 +1,24 @@
+# gitleaks config for POSTL. Used by `npm run scan:secrets` and the `secrets` CI job.
+# Extends gitleaks' default rules; only allowlists known non-secrets.
+# Never allowlist a rule id. A single historic finding goes in .gitleaksignore by fingerprint.
+
+title = "POSTL gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Vendored dependencies, lockfiles and documented placeholders"
+paths = [
+  # backend/node_modules was committed in early history; vendor test fixtures match generic rules.
+  '''(^|/)node_modules/''',
+  '''package-lock\.json$''',
+]
+regexes = [
+  # Dummy values CI passes to the build (.github/workflows/ci.yml).
+  '''ci-placeholder''',
+  # Truncated fake private key used to prove the logger redacts (backend/scripts/firestore-check.test.mjs, spec 005).
+  '''MIIEv\.\.\.''',
+  # Placeholder style used in .env.example (for example `your_api_key`).
+  '''your[-_]?(api[-_]?)?key''',
+]

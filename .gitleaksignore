@@ -1,0 +1,2 @@
+# Firebase web API key: public client identifier, removed in 7a4c94a. Restrictions are set in Google Cloud console (human).
+1c474ab046567ad1ea0cfe5ab41704a105a566d0:src/firebase.ts:gcp-api-key:7

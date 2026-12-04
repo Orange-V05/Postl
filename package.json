@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "test:unit": "vitest run",
+    "scan:secrets": "node scripts/scan-secrets.mjs",
     "config:firebase": "node scripts/verify-firebase-auth-config.mjs",
     "config:firebase:rest": "node scripts/verify-firebase-auth-config.mjs --verify-rest",
     "test:e2e": "cypress run",
