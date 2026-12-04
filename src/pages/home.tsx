@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { ArrowRight, Check, Layers, PenLine, Gauge, Repeat2, Mic2, Clock, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Fingerprint, PenLine, Gauge, Repeat2, Mic2, Clock, Sparkles } from "lucide-react";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -42,7 +42,7 @@ const features = [
   { icon: Repeat2, title: "Repurpose in one pass", body: "Paste a post or an article and get versions for the other platforms you use." },
   { icon: Gauge, title: "A second opinion", body: "Each draft gets a short read on its hook, clarity and length before you post it." },
   { icon: Clock, title: "When to post", body: "A suggested time for each platform, based on when your audience tends to read." },
-  { icon: Layers, title: "Campaigns, not one-offs", body: "Plan a run of posts around one launch or idea and keep them consistent." },
+  { icon: Fingerprint, title: "See how close it sounds", body: "Drafts written with your voice get a Voice Match score and notes on where they differ from your own posts." },
 ];
 
 const steps = [
