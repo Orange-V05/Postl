@@ -188,7 +188,8 @@ const GeneratePost: React.FC = () => {
   const handleGenerate = async () => {
     if (!prompt.trim() || !auth?.user) return;
     if (!db) {
-      setResult('POSTL is missing Firebase configuration for this deployment. Public pages are available, but authenticated generation and saving are disabled until Vercel Firebase environment variables are configured.');
+      // A notice, not a draft: nothing to copy, export or rate.
+      setErrorNotice("Couldn't generate: Firebase is not configured for this site, so drafts can't be generated or saved.");
       return;
     }
     const firestore = db;
@@ -262,7 +263,8 @@ const GeneratePost: React.FC = () => {
 
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[AI Generation Error]", error);
-      setResult(isQuotaExceeded(error) ? describeApiError(error) : `AI Engine Error: ${describeApiError(error)}`);
+      // The error is a notice in the empty result area, never shown as if it were a draft.
+      setErrorNotice(isQuotaExceeded(error) ? describeApiError(error) : `Couldn't generate: ${describeApiError(error)}`);
     } finally {
       setLoading(false);
     }

@@ -29,7 +29,7 @@ export interface ResultVariant {
 }
 
 interface PostResultViewProps {
-  /** The primary text; shown on its own when there are no variants (e.g. an error message). */
+  /** The primary draft text; shown on its own when there are no variants. Errors go in errorNotice, never here. */
   result: string;
   variants?: ResultVariant[];
   /** Changes with every new set of variants, so the view can go back to variant 1. */
@@ -53,7 +53,7 @@ interface PostResultViewProps {
   elapsedMs?: number;
   /** Shown next to the variant switcher when fewer drafts came back than were asked for. */
   variantNotice?: string | null;
-  /** Shown below the draft when asking for more variants failed; the draft itself stays. */
+  /** Shown below the draft when asking for more variants failed (the draft stays), or in the empty state when Generate failed. */
   errorNotice?: string | null;
 }
 
@@ -577,6 +577,12 @@ const PostResultView: React.FC<PostResultViewProps> = ({
           animate={{ opacity: 1 }}
           className="h-full min-h-[500px] border border-dashed border-[var(--hairline-strong)] rounded-2xl flex flex-col items-center justify-center text-center p-10 relative overflow-hidden"
         >
+          {/* A failed Generate has no draft, so its error is shown here rather than as a draft. */}
+          {errorNotice && (
+            <p role="alert" className="mb-6 max-w-[420px] rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
+              {errorNotice}
+            </p>
+          )}
           <div className="mb-6 grid h-12 w-12 place-items-center rounded-xl border border-[var(--hairline-strong)] bg-[var(--surface)]">
             <FaMagic className="text-base text-[var(--faint-color)]" />
           </div>

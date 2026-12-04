@@ -3,7 +3,8 @@ import GeneratePost from './GeneratePost';
 import { AuthContext } from '../context/AuthContext';
 
 vi.mock('../firebase', () => ({ db: {} }));
-vi.mock('firebase/firestore', () => ({ collection: vi.fn(), addDoc: vi.fn(), serverTimestamp: vi.fn(() => new Date()) }));
+// addDoc resolves like the real one; a bare vi.fn() returned undefined, so `.catch` threw inside handleGenerate.
+vi.mock('firebase/firestore', () => ({ collection: vi.fn(), addDoc: vi.fn(async () => ({ id: 'p1' })), serverTimestamp: vi.fn(() => new Date()) }));
 vi.mock('../api/client', () => ({
 
   getModels: vi.fn(async () => ({ models: [{ id: 'free-cloud', label: 'Free Cloud', capabilities: ['generation'], local: false, privacy: 'cloud' }], platforms: {}, objectives: [], tones: [] })),
@@ -84,6 +85,52 @@ describe('GeneratePost format follows the platform', () => {
     renderStudio();
     await screen.findByText('AI Engine');
     expect(document.body.textContent).not.toContain('Elevator Pitch');
+  });
+});
+
+describe('GeneratePost errors are notices, not drafts', () => {
+  // Put the module-level mocks back as the other tests expect them.
+  afterEach(async () => {
+    const client = await import('../api/client');
+    vi.mocked(client.isQuotaExceeded).mockImplementation(() => false);
+    vi.mocked(client.describeApiError).mockImplementation(() => 'mock error');
+  });
+
+  async function failGenerate(quota: boolean) {
+    const clientMocks = await import('../api/client');
+    const generatePost = vi.mocked(clientMocks.generatePost);
+    generatePost.mockReset();
+    generatePost.mockRejectedValueOnce(new Error(quota ? 'quota' : 'boom'));
+    vi.mocked(clientMocks.isQuotaExceeded).mockImplementation(() => quota);
+    vi.mocked(clientMocks.describeApiError).mockImplementation(() => (quota ? 'You have used today\'s generations.' : 'The AI took too long to answer.'));
+    render(<AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}><GeneratePost /></AuthContext.Provider>);
+    await screen.findByText('AI Engine');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Announce our new Colombian single-origin' } });
+    fireEvent.click(screen.getByText('Generate'));
+    return screen.findByRole('alert');
+  }
+
+  function expectNoDraftChrome() {
+    const text = document.body.textContent || '';
+    expect(text).not.toContain('AI Engine Error');
+    expect(text).not.toContain('Was this useful?');
+    expect(screen.queryByTitle('Copy to Clipboard')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Export Markdown')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Copy/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Words')).not.toBeInTheDocument();
+  }
+
+  it('shows a failed Generate as an alert in the empty state', async () => {
+    const alert = await failGenerate(false);
+    expect(alert).toHaveTextContent('The AI took too long to answer.');
+    expect(screen.getByText('Your draft will appear here')).toBeInTheDocument();
+    expectNoDraftChrome();
+  });
+
+  it('shows a quota error the same way', async () => {
+    const alert = await failGenerate(true);
+    expect(alert).toHaveTextContent('You have used today\'s generations.');
+    expectNoDraftChrome();
   });
 });
 
