@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "test:unit": "vitest run",
+    "test:rules": "firebase emulators:exec --config firebase.rules-test.json --only firestore --project demo-postl-rules \"vitest run --config vitest.rules.config.ts\"",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "config:firebase": "node scripts/verify-firebase-auth-config.mjs",
     "config:firebase:rest": "node scripts/verify-firebase-auth-config.mjs --verify-rest",
@@ -47,6 +48,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

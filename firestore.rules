@@ -1,58 +1,116 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Default: every path without a match below (usageQuotas, _postl_health, users, anything else)
+    // is denied. Only the backend's Admin SDK, which bypasses these rules, reads or writes them.
+    // tests/rules/firestore.rules.test.ts proves it (npm run test:rules).
+
     function signedIn() { return request.auth != null; }
     function ownsExisting() { return signedIn() && resource.data.userId == request.auth.uid; }
     function ownsIncoming() { return signedIn() && request.resource.data.userId == request.auth.uid; }
     function userIdUnchanged() { return !('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId; }
+
+    // Size checks run on the document as it would be after the write, so they hold on create and update.
     function validString(field, max) { return !(field in request.resource.data) || (request.resource.data[field] is string && request.resource.data[field].size() <= max); }
+    function validStringOrNull(field, max) { return !(field in request.resource.data) || request.resource.data[field] == null || (request.resource.data[field] is string && request.resource.data[field].size() <= max); }
+    function validList(field, maxItems) { return !(field in request.resource.data) || (request.resource.data[field] is list && request.resource.data[field].size() <= maxItems); }
+
+    // Key whitelists. On update only the changed keys are checked, so older documents with legacy
+    // fields, and the server-written voiceProfile, still update when the client changes form fields.
+    function createsOnly(keys) { return request.resource.data.keys().hasOnly(keys); }
+    function changesOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // posts: GeneratePost.tsx and RepurposeStudio.tsx create; PostHistory.tsx updates favorite / status.
+    function validPost() {
+      return validString('content', 12000)
+        && validString('imagePrompt', 3000)
+        && validString('platform', 40)
+        && validString('contentType', 80)
+        && validString('topic', 80)
+        && validString('tone', 80)
+        && validString('model', 80)
+        && validString('category', 80)
+        && validString('repurposedFrom', 80)
+        && validString('status', 40)
+        && validStringOrNull('brandId', 128)
+        && validStringOrNull('campaignId', 128);
+    }
 
     match /posts/{postId} {
       allow read: if ownsExisting();
-      allow create: if ownsIncoming()
-        && validString('content', 12000)
-        && validString('prompt', 3000)
-        && validString('platform', 40)
-        && validString('contentType', 80)
-        && validString('status', 40);
-      allow update: if ownsExisting() && ownsIncoming() && userIdUnchanged()
-        && validString('content', 12000)
-        && validString('status', 40);
+      allow create: if ownsIncoming() && validPost()
+        && createsOnly(['userId', 'content', 'imagePrompt', 'platform', 'topic', 'contentType', 'tone', 'model',
+                        'platformFitScore', 'brandId', 'campaignId', 'timestamp', 'category', 'repurposedFrom', 'status']);
+      allow update: if ownsExisting() && ownsIncoming() && userIdUnchanged() && validPost()
+        && changesOnly(['favorite', 'status', 'updatedAt']);
       allow delete: if ownsExisting();
+    }
+
+    // brands: BrandVoiceForm.tsx. voiceProfile / voiceProfileUpdatedAt are written only by the server.
+    function brandFormKeys() {
+      return ['userId', 'brandName', 'description', 'audience', 'industry', 'vocabularyUse', 'vocabularyAvoid',
+              'ctaStyle', 'sampleContent', 'complianceNotes', 'preferredToneDimensions', 'formattingPreferences',
+              'voiceAnalysis', 'updatedAt'];
+    }
+    function validBrand() {
+      return validString('brandName', 120)
+        && validString('description', 2000)
+        && validString('audience', 2000)
+        && validString('industry', 120)
+        && validString('vocabularyUse', 2000)
+        && validString('vocabularyAvoid', 2000)
+        && validString('ctaStyle', 500)
+        && validString('sampleContent', 12000)
+        && validString('complianceNotes', 3000)
+        && validList('preferredToneDimensions', 20);
     }
 
     match /brands/{brandId} {
       allow read: if ownsExisting();
-      allow create: if ownsIncoming()
-        && validString('brandName', 120)
-        && validString('description', 2000)
-        && validString('sampleContent', 12000)
-        && validString('complianceNotes', 3000);
-      allow update: if ownsExisting() && ownsIncoming() && userIdUnchanged();
+      allow create: if ownsIncoming() && validBrand() && createsOnly(brandFormKeys().concat(['createdAt']));
+      allow update: if ownsExisting() && ownsIncoming() && userIdUnchanged() && validBrand() && changesOnly(brandFormKeys());
       allow delete: if ownsExisting();
+    }
+
+    // campaigns: CampaignForm.tsx (form save and status change).
+    function campaignFormKeys() {
+      return ['userId', 'name', 'objective', 'audience', 'offer', 'keyMessage', 'CTA', 'channels', 'tags',
+              'status', 'startDate', 'endDate', 'notes', 'updatedAt'];
+    }
+    function validCampaign() {
+      return validString('name', 160)
+        && validString('objective', 80)
+        && validString('audience', 3000)
+        && validString('offer', 3000)
+        && validString('keyMessage', 3000)
+        && validString('CTA', 500)
+        && validString('notes', 3000)
+        && validString('status', 40)
+        && validStringOrNull('startDate', 40)
+        && validStringOrNull('endDate', 40)
+        && validList('channels', 20)
+        && validList('tags', 20);
     }
 
     match /campaigns/{campaignId} {
       allow read: if ownsExisting();
-      allow create: if ownsIncoming()
-        && validString('name', 160)
-        && validString('objective', 80)
-        && validString('keyMessage', 3000)
-        && validString('CTA', 500);
-      allow update: if ownsExisting() && ownsIncoming() && userIdUnchanged();
+      allow create: if ownsIncoming() && validCampaign() && createsOnly(campaignFormKeys().concat(['createdAt']));
+      allow update: if ownsExisting() && ownsIncoming() && userIdUnchanged() && validCampaign() && changesOnly(campaignFormKeys());
       allow delete: if ownsExisting();
     }
 
+    // feedback: the Firestore fallback in GeneratePost.tsx handleFeedback. Never updated or deleted.
     match /feedback/{feedbackId} {
       allow read: if ownsExisting();
-      allow create: if ownsIncoming() && validString('feedback', 40);
+      allow create: if ownsIncoming()
+        && validString('feedback', 40)
+        && validString('prompt', 3000)
+        && validString('result', 12000)
+        && validString('engine', 80)
+        && validString('platform', 80)
+        && validString('contentType', 80)
+        && createsOnly(['userId', 'prompt', 'result', 'feedback', 'engine', 'platform', 'contentType', 'timestamp']);
       allow update, delete: if false;
-    }
-
-    match /users/{userId} {
-      allow read, update: if signedIn() && userId == request.auth.uid;
-      allow create: if signedIn() && userId == request.auth.uid;
-      allow delete: if false;
     }
   }
 }
