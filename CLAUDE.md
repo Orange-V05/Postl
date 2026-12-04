@@ -25,5 +25,5 @@ POSTL is an AI writing studio for social content. Its core idea is that every dr
 - Never commit `.env*`, `backend/firebase-key.json`, `backend/service-account.json` or `node_modules`.
 - Brand and campaign context should be loaded on the server from `brandProfileId` / `campaignId`, not trusted as free text from the client.
 - Scores shown to users (Brief Score, Platform Fit, Voice Match) must say what they measure and must not claim to predict reach or engagement.
-- Keep the visual identity stable. Do not retheme colours, fonts or the Meridian scroll engine unless asked.
+- Follow the visual identity in COMPANY.md ("Visual identity"). Changes to it go through the designer's proposals and the human's pick; don't restyle ad hoc.
 - Small, separate commits: one concern per commit.

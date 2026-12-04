@@ -8,6 +8,18 @@ Read this after `CLAUDE.md`. It says what we are building, why, how we measure i
 
 Most AI writing tools produce competent, generic copy and leave you to make it sound like yourself. POSTL starts from your own writing, drafts in your voice, and tells you honestly how close each draft came, using plain-language notes rather than an unexplained number.
 
+**Voice first.** The product is organised around *your voice*, not around platforms or campaigns. What users call "Brand" today is "Your Voice" everywhere they see it; the first thing a new user does is paste three of their posts, watch their voice profile appear, and get a first draft scored with Voice Match. People who write for clients can keep several voices. Campaigns leave the navigation (behind the `campaigns` flag, code and data kept) until a weekly plan replaces them.
+
+## Visual identity
+
+One identity for light and dark (decided 2026-12-04; replaces the earlier "don't retheme" rule):
+- Paper-white and near-black surfaces. No gradient mesh, no glass blur.
+- One vivid signature accent, used only for Voice Match and primary actions.
+- An expressive display typeface for headlines; Geist stays for the UI.
+- The Voice Match score dial is the signature visual element, wherever a voice score appears.
+- Meridian keeps smooth scrolling only if it never delays content. No scramble/decode text, streaks, HUD or reticle effects. Content is readable the moment it scrolls into view.
+- The designer proposes two directions as screenshots in `STATUS.md`; the human picks one before the engineer builds it.
+
 ## The technology: the voice engine
 
 Everything lives in `backend/src/services/voice/`. It is deterministic and makes no model calls, so it is free to run on every draft.
@@ -48,13 +60,23 @@ Guardrails for every milestone: nothing that works today breaks; every score say
 |---|---|---|
 | **M0: Truthful screens** | Remove the result view's claims that predict engagement; fix the character counter; stop the topic defaulting to "tech"; make the result view follow the variant on screen; History and Repurpose label their scores. Operations: a startup check that does one real Firestore read and logs whether the key works; fix the backend `npm audit` findings (2 critical, 4 high) without breaking anything. | none |
 | **M1: Safe** (done = pushed) | Frontend `npm audit` critical/high fixed; Firestore rules proven owner-only with emulator tests; security headers and a Content Security Policy on Vercel; brand and campaign text treated as untrusted in prompts (prompt-injection hardening); per-user rate limits on AI routes; secret scanning and `npm audit` in CI; users can export and delete their own data (EU). | `dataControls` until it passes QA |
-| **M2: First run** | A new user pastes 3 posts, watches their voice profile appear and gets a first draft in their voice within 2 minutes; designed waits (progress and queue position on the free tier), empty states and errors that say what to do next; Voice Match as the signature panel, consistent everywhere; every screen works at 375 px; the Meridian overlap, icon-button names and Escape-closes-menus fixed. | `firstRun` until it passes QA |
-| **M3: Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
-| **M4: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
-| **M5: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
-| **M6: .timbre profiles** | Export a brand's profile as `.timbre`, import one to create a brand, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
+| **M2: Voice first** | "Brand" becomes "Your Voice" everywhere users see it (multiple voices kept for people writing for clients); first-run onboarding: paste 3 posts → the voice profile appears → a first draft with Voice Match, within 2 minutes, no empty dashboards; Campaigns leave the navigation behind a flag (code and data kept); designed waits, empty states and errors that say what to do next; icon-button names, Escape closes menus; every screen works at 375 px. | `firstRun`, `campaigns` (off) |
+| **M3: New visual identity** | The identity in "Visual identity" above: two directions as screenshots in STATUS.md → the human picks → build it across the app in both themes; the Voice Match dial as the signature element; Meridian effects removed so content is readable on arrival. | none (a retheme can't be half on) |
+| **M4: Landing page** | Leads with voice, not "post everywhere": the hero scores a draft against a voice, live. | none |
+| **M5: Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
+| **M6: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
+| **M7: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
+| **M8: .timbre profiles** | Export a voice profile as `.timbre`, import one to create a voice, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
 
-Later, not yet planned: per-platform voice profiles, team brands.
+**Later roadmap, in this order (not being built yet):**
+1. Connect accounts and post or schedule: LinkedIn, Threads and Bluesky first. Check X API pricing before committing to X (it may need the human's money).
+2. A weekly plan with reminders, replacing Campaigns.
+3. An idea inbox.
+4. Visible voice growth over time.
+5. Performance learning from connected accounts (only once accounts are connected, and only from real account data — never predicted).
+6. A browser extension with Voice Match in the composer.
+
+Also later: per-platform voice profiles, team voices.
 
 ## How we work
 
@@ -64,7 +86,7 @@ The company is five agents in `.claude/agents/`, coordinated by the main Claude 
 |---|---|---|
 | `product-lead` | Picks the next most valuable thing against the goals; writes specs in `docs/specs/` with acceptance criteria | Writes code |
 | `engineer` | Builds one spec at a time in small, tested changes | Commits without review |
-| `designer` | Keeps new UI consistent with the current theme; writes the words users see | Rethemes |
+| `designer` | Owns the visual identity (see "Visual identity"); proposes directions for the human to pick; keeps every screen consistent with it; writes the words users see | Ships a new direction the human hasn't picked |
 | `qa-user` | Uses the local app like a first-time user; runs the must-not-break check | Signs in, signs up or types passwords outside the local emulated stack |
 | `reviewer` | Checks the change against its spec and these rules | Reviews its own work, edits code |
 
@@ -93,6 +115,7 @@ Big new features ship off by default and are turned on only after qa-user and re
 | 2026-12-03 | Remove the "Engagement" ring and "Momentum %" from the result view (M0). | They imply a prediction of engagement that POSTL cannot make; CLAUDE.md forbids it. |
 | 2026-12-03 | Automated QA never signs up or signs in; it uses the human's open session. | Creating accounts and entering passwords on a real identity provider is the human's call. A local Auth emulator is the planned way to test sign-up. |
 | 2026-12-03 | Push only at milestones, with one human-approved summary. | A push to `main` is a production deploy. |
+| 2026-12-04 | Voice first: "Brand" becomes "Your Voice", onboarding starts from three posts, Campaigns move behind a flag. A new visual identity replaces the "don't retheme" rule; the human picks between two designer directions. Landing page leads with voice. New later roadmap (accounts and posting, weekly plan, idea inbox, voice growth, performance learning, browser extension), not being built yet. M2 is now Voice first, M3 the identity, M4 the landing page; Voice Check, critic loop, edit learning and .timbre move to M5–M8. | The human's new direction. |
 | 2026-12-04 | New M1 "Safe" and M2 "First run" ahead of the Voice Check page and the critic loop (now M3–M6). | The human asked for security and a first-run experience next; production is live, so security goes first. |
 | 2026-12-04 | The main session pushes at milestone ends without asking, once gate and QA pass. Flags are switched on in code after QA and review. | The human delegated pushes; switching flags in code avoids needing their Render or Vercel accounts. |
 | 2026-12-04 | Automated QA signs up and signs in only on the local emulated stack (project demo-postl) with seed or throwaway @postl.test users; on the real stack it still uses only the human's session. | The emulators touch no real account or data, and qa-user can now test sign-up and deletion without the human. |
