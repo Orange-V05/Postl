@@ -24,13 +24,15 @@ const sourceTypes = [
   { value: 'interview', label: 'Interview' },
 ];
 
-const targetPlatforms = [
-  { value: 'twitter-single',   label: 'Twitter / X' },
-  { value: 'linkedin-single',  label: 'LinkedIn' },
-  { value: 'instagram-single', label: 'Instagram' },
-  { value: 'tiktok-script',    label: 'TikTok script' },
-  { value: 'email-single',     label: 'Email copy' },
-  { value: 'blog-single',      label: 'Blog snippet' },
+// "<platform>-<format>"; the server splits on the first hyphen. Every pair must be one the
+// platform accepts (backend contentDefinitions.js assertPlatformFormat); a test checks this.
+export const targetPlatforms = [
+  { value: 'twitter-single',    label: 'Twitter / X' },
+  { value: 'linkedin-single',   label: 'LinkedIn' },
+  { value: 'instagram-caption', label: 'Instagram caption' },
+  { value: 'tiktok-script',     label: 'TikTok script' },
+  { value: 'email-newsletter',  label: 'Email newsletter' },
+  { value: 'blog-outline',      label: 'Blog outline' },
 ];
 
 const objectiveOptions = [

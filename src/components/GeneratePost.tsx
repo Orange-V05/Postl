@@ -10,7 +10,7 @@ import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, Generati
 // Sub-components
 import ModelSelector from './studio/ModelSelector';
 import PlatformSelector, { Platform } from './studio/PlatformSelector';
-import FormatSelector, { ContentType } from './studio/FormatSelector';
+import FormatSelector, { ContentType, formatForPlatform } from './studio/FormatSelector';
 import ToneSelector, { Tone } from './studio/ToneSelector';
 import TopicSelector, { Topic } from './studio/TopicSelector';
 import PromptInputArea from './studio/PromptInputArea';
@@ -351,6 +351,12 @@ const GeneratePost: React.FC = () => {
     }
   };
 
+  // Switching platform keeps the format when the new platform supports it, otherwise picks its default.
+  const handlePlatformChange = (next: Platform) => {
+    setPlatform(next);
+    setContentType((current) => formatForPlatform(next, current));
+  };
+
   const suggestions = platformSuggestions[platform] || platformSuggestions.twitter;
   const intelligence = platformIntelligence[platform];
   const readiness = getPromptReadiness(prompt);
@@ -370,9 +376,9 @@ const GeneratePost: React.FC = () => {
           />
 
           <div className="flex flex-col gap-6 mb-6">
-            <PlatformSelector platform={platform} setPlatform={setPlatform} />
+            <PlatformSelector platform={platform} setPlatform={handlePlatformChange} />
             <TopicSelector topic={topic} setTopic={setTopic} />
-            <FormatSelector contentType={contentType} setContentType={setContentType} />
+            <FormatSelector platform={platform} contentType={contentType} setContentType={setContentType} />
             <ToneSelector tone={prefs.tone} setTone={(t) => setPrefs({ tone: t })} />
             <ContextSelector brandId={context.brandId} campaignId={context.campaignId} onChange={setContext} />
           </div>

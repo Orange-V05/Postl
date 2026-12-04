@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import GeneratePost from './GeneratePost';
 import { AuthContext } from '../context/AuthContext';
 
@@ -35,6 +35,55 @@ describe('GeneratePost', () => {
     fireEvent.click(screen.getByText('Generate'));
     await waitFor(() => expect(generatePost).toHaveBeenCalled());
     expect(vi.mocked(generatePost).mock.calls[0][1]).toMatchObject({ topic: 'general' });
+  });
+});
+
+describe('GeneratePost format follows the platform', () => {
+  const renderStudio = () => render(<AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}><GeneratePost /></AuthContext.Provider>);
+  // The platform tiles are the buttons in the "Target platform" group (the Ad Copy format button shares a name).
+  const platformButton = (name: string) => within(screen.getByText('Target platform').parentElement!).getByRole('button', { name: new RegExp(`^${name}`) });
+  const formatGroup = () => within(screen.getByText('Content Type').parentElement!);
+
+  async function generateOn(platformName: string) {
+    const { generatePost } = await import('../api/client');
+    vi.mocked(generatePost).mockReset();
+    renderStudio();
+    await screen.findByText('AI Engine');
+    fireEvent.click(platformButton(platformName));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Announce our new Colombian single-origin' } });
+    fireEvent.click(screen.getByText('Generate'));
+    await waitFor(() => expect(generatePost).toHaveBeenCalled());
+    return vi.mocked(generatePost).mock.calls[0][1];
+  }
+
+  it.each([
+    ['TikTok', 'tiktok', 'script'],
+    ['Instagram', 'instagram', 'caption'],
+    ['Email', 'email', 'email'],
+    ['Blog', 'blog', 'blog'],
+    ['Ad Copy', 'ad', 'ad'],
+  ])('selecting %s sends its default format', async (name, platform, contentType) => {
+    expect(await generateOn(name)).toMatchObject({ platform, contentType });
+  });
+
+  it('keeps Ad Copy when switching from Twitter to Instagram', async () => {
+    const { generatePost } = await import('../api/client');
+    vi.mocked(generatePost).mockReset();
+    renderStudio();
+    await screen.findByText('AI Engine');
+    fireEvent.click(formatGroup().getByRole('button', { name: 'Ad Copy' }));
+    fireEvent.click(platformButton('Instagram'));
+    expect(formatGroup().getByRole('button', { name: 'Ad Copy' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Announce our new Colombian single-origin' } });
+    fireEvent.click(screen.getByText('Generate'));
+    await waitFor(() => expect(generatePost).toHaveBeenCalled());
+    expect(vi.mocked(generatePost).mock.calls[0][1]).toMatchObject({ platform: 'instagram', contentType: 'ad' });
+  });
+
+  it('does not offer Elevator Pitch', async () => {
+    renderStudio();
+    await screen.findByText('AI Engine');
+    expect(document.body.textContent).not.toContain('Elevator Pitch');
   });
 });
 
