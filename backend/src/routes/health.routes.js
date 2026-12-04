@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getFirebaseAdminState } from '../config/firebaseAdmin.js';
+import { getFirebaseAdminState, getFirestoreCheckState, refreshFirestoreCheckIfStale } from '../config/firebaseAdmin.js';
 import { cacheStats } from '../services/cache/cache.service.js';
 import { getProvider, getProviderChain, getProviderStatus } from '../services/providers/providerRegistry.js';
 
@@ -38,7 +38,11 @@ router.get('/ready', async (_req, res) => {
     }
   }));
   const aiReady = aiChecks.some((check) => check.ok);
-  const ready = firebase.initialized && aiReady;
+  // Serve the cached Firestore check; a stale one starts a single background re-check that is not awaited.
+  refreshFirestoreCheckIfStale();
+  const firestoreCheck = getFirestoreCheckState();
+  const firestoreFailed = firestoreCheck.status === 'error' || firestoreCheck.status === 'skipped';
+  const ready = firebase.initialized && !firestoreFailed && aiReady;
   res.status(ready ? 200 : 503).json({
     data: {
       status: ready ? 'ready' : 'not_ready',
@@ -46,6 +50,12 @@ router.get('/ready', async (_req, res) => {
         ready: firebase.initialized,
         code: firebase.initialized ? 'ok' : (firebase.unavailableReason || 'firebase_admin_not_configured'),
         projectId: firebase.projectId || null,
+      },
+      firestore: {
+        ready: firestoreCheck.status === 'ok',
+        status: firestoreCheck.status,
+        code: firestoreCheck.code == null ? null : String(firestoreCheck.code),
+        checkedAt: firestoreCheck.checkedAt,
       },
       ai: { ready: aiReady, providers: aiChecks },
       openRouter: {

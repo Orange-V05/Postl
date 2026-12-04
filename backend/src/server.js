@@ -1,5 +1,6 @@
 import app from './app.js';
 import { env } from './config/env.js';
+import { runFirestoreCheck } from './config/firebaseAdmin.js';
 import { createLogger } from './utils/logger.js';
 
 const logger = createLogger('server');
@@ -9,6 +10,8 @@ export function startServer() {
   if (server) return server;
   server = app.listen(env.PORT, '0.0.0.0', () => {
     logger.info('POSTL backend listening', { port: env.PORT, host: '0.0.0.0' });
+    // One real Firestore read proves Google accepts the key. Not awaited; it never rejects.
+    void runFirestoreCheck();
   });
   return server;
 }

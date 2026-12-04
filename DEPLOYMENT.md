@@ -48,7 +48,7 @@ The script calls only the OpenRouter models catalog, prints no key material, and
 Production verification endpoints:
 
 - `GET https://postl.onrender.com/api/health` is lightweight JSON and does not call OpenRouter.
-- `GET https://postl.onrender.com/api/ready` verifies Firebase Admin plus at least one zero-price allowlisted OpenRouter model.
+- `GET https://postl.onrender.com/api/ready` verifies Firebase Admin plus at least one zero-price allowlisted OpenRouter model. It also reports the startup Firestore check (`data.firestore`): one real document read made after the server starts listening, which proves Google accepts the service-account key. A failed check (`status: "error"`, e.g. `UNAUTHENTICATED` from a clock skew or revoked key) makes it return 503; a result older than 10 minutes is re-checked in the background.
 - `GET https://postl.onrender.com/api/models` returns friendly POSTL model IDs such as `balanced-cloud`; production must not advertise Ollama.
 
 Set Vercel Production and Preview `VITE_API_BASE_URL` to `https://postl.onrender.com` or `https://postl.onrender.com/api`. The frontend normalizes to exactly one `/api` segment and rejects `/api/api` and localhost production URLs. Redeploy Vercel after changing this value because Vite embeds it at build time.

@@ -3,6 +3,7 @@ import admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
 import { env } from './env.js';
 import { createLogger } from '../utils/logger.js';
+import { firebaseErrorCode } from '../utils/firebaseDiagnostics.js';
 
 const logger = createLogger('firebase-admin');
 
@@ -73,4 +74,134 @@ export function getFirebaseAdmin() {
 export function getFirebaseFirestore() {
   if (!initialized) return null;
   return getFirestore(admin.app(), env.FIREBASE_FIRESTORE_DATABASE_ID);
+}
+
+// Startup Firestore check: one real document get proves Google accepts the key.
+// initializeApp() and credential.cert() only parse the key locally, so they cannot prove this.
+// Never run on import: server.js starts it after listen, /api/ready re-checks a stale result.
+
+export const FIRESTORE_CHECK_TIMEOUT_MS = 8000;
+export const FIRESTORE_RECHECK_AFTER_MS = 10 * 60 * 1000;
+
+const GRPC_CODE_NAMES = {
+  1: 'CANCELLED',
+  2: 'UNKNOWN',
+  3: 'INVALID_ARGUMENT',
+  4: 'DEADLINE_EXCEEDED',
+  5: 'NOT_FOUND',
+  7: 'PERMISSION_DENIED',
+  8: 'RESOURCE_EXHAUSTED',
+  13: 'INTERNAL',
+  14: 'UNAVAILABLE',
+  16: 'UNAUTHENTICATED',
+};
+
+let firestoreCheck = { status: 'pending', code: null, checkedAt: null, ms: null };
+let firestoreCheckInFlight = null;
+
+export function getFirestoreCheckState() {
+  return { ...firestoreCheck };
+}
+
+function firestoreCheckCode(err) {
+  const message = typeof err?.message === 'string' ? err.message : '';
+  const raw = firebaseErrorCode(err);
+  if (raw === 'unknown' && /invalid_grant/i.test(message)) return 'invalid_grant';
+  if (typeof raw === 'number' || /^\d+$/.test(String(raw))) return GRPC_CODE_NAMES[Number(raw)] || String(raw);
+  return String(raw);
+}
+
+function firestoreCheckHint(code, message, databaseId, timeoutMs) {
+  if (code === 'UNAUTHENTICATED' || code === 'invalid_grant' || /invalid_grant/i.test(message)) {
+    return "Google rejected the service-account key. Check that the server clock is correct (a clock skew makes every key fail with 'Invalid JWT ... iat and exp') and that the key has not been revoked or deleted.";
+  }
+  if (code === 'PERMISSION_DENIED') return 'The key is valid but its service account cannot read Firestore in this project.';
+  if (code === 'NOT_FOUND') return `Firestore database '${databaseId}' was not found in this project.`;
+  if (code === 'timeout') {
+    return `Firestore did not answer within ${timeoutMs / 1000} s; network or Google outage. Requests may still work.`;
+  }
+  return undefined;
+}
+
+// The error message may be logged only when it cannot carry key material, tokens or the service-account identity.
+const UNSAFE_MESSAGE = /-----BEGIN|eyJ|private_key|client_email|gserviceaccount\.com|ya29\./i;
+
+function safeCheckMessage(message) {
+  if (!message || UNSAFE_MESSAGE.test(message)) return undefined;
+  return message.slice(0, 120);
+}
+
+function settleWithin(promise, timeoutMs) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs);
+  });
+  // The abandoned get may still reject later; swallow it so it never becomes an unhandled rejection.
+  const guarded = promise.then((snap) => ({ snap }), (error) => ({ error }));
+  return Promise.race([guarded, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function performFirestoreCheck({ timeoutMs, firestore, log, adminState }) {
+  const state = adminState || getFirebaseAdminState();
+  const databaseId = env.FIREBASE_FIRESTORE_DATABASE_ID || '(default)';
+  if (!state.initialized) {
+    const code = state.unavailableReason || 'firebase_admin_not_configured';
+    firestoreCheck = { status: 'skipped', code, checkedAt: new Date().toISOString(), ms: 0 };
+    log.warn('Firestore check skipped: Firebase Admin is not initialised', { databaseId, code: safeCheckMessage(code) || 'firebase_admin_unavailable' });
+    return getFirestoreCheckState();
+  }
+
+  const started = Date.now();
+  let outcome;
+  try {
+    const db = firestore || getFirebaseFirestore();
+    outcome = await settleWithin(Promise.resolve().then(() => db.collection('_postl_health').doc('startup-check').get()), timeoutMs);
+  } catch (error) {
+    outcome = { error };
+  }
+  const ms = Date.now() - started;
+  const checkedAt = new Date().toISOString();
+  const projectIdForLog = state.projectId || null;
+
+  if (outcome.timedOut) {
+    firestoreCheck = { status: 'error', code: 'timeout', checkedAt, ms };
+  } else if (outcome.error) {
+    firestoreCheck = { status: 'error', code: firestoreCheckCode(outcome.error), checkedAt, ms };
+  } else {
+    firestoreCheck = { status: 'ok', code: null, checkedAt, ms };
+    log.info('Firestore check ok: Google accepted the service-account key', { projectId: projectIdForLog, databaseId, ms });
+    return getFirestoreCheckState();
+  }
+
+  const rawMessage = typeof outcome.error?.message === 'string' ? outcome.error.message : '';
+  const meta = { projectId: projectIdForLog, databaseId, code: firestoreCheck.code, ms };
+  const hint = firestoreCheckHint(firestoreCheck.code, rawMessage, databaseId, timeoutMs);
+  if (hint) meta.hint = hint;
+  const errorMessage = safeCheckMessage(rawMessage);
+  // Not `message`: the logger spreads meta over the line, so that key would replace "Firestore check failed".
+  if (errorMessage) meta.errorMessage = errorMessage;
+  log.warn('Firestore check failed', meta);
+  return getFirestoreCheckState();
+}
+
+// Runs one check (at most one in flight). Never rejects: every error becomes an `error` result.
+export function runFirestoreCheck({ timeoutMs = FIRESTORE_CHECK_TIMEOUT_MS, firestore, log = logger, adminState } = {}) {
+  if (firestoreCheckInFlight) return firestoreCheckInFlight;
+  firestoreCheckInFlight = performFirestoreCheck({ timeoutMs, firestore, log, adminState })
+    .catch(() => {
+      firestoreCheck = { status: 'error', code: 'check_failed', checkedAt: new Date().toISOString(), ms: null };
+      return getFirestoreCheckState();
+    })
+    .finally(() => {
+      firestoreCheckInFlight = null;
+    });
+  return firestoreCheckInFlight;
+}
+
+// For /api/ready: starts one background re-check when the last result is stale. Never awaited by callers.
+// A check that has never run (no checkedAt) is not started here; startServer() owns the first one.
+export function refreshFirestoreCheckIfStale({ maxAgeMs = FIRESTORE_RECHECK_AFTER_MS, now = Date.now() } = {}) {
+  if (firestoreCheckInFlight || !firestoreCheck.checkedAt) return null;
+  if (now - Date.parse(firestoreCheck.checkedAt) < maxAgeMs) return null;
+  return runFirestoreCheck();
 }
