@@ -14,7 +14,7 @@ export const EXPORT_TIMEOUT_MESSAGE = "The download took too long. Try again.";
 export const DELETE_TIMEOUT_MESSAGE = "POSTL didn't hear back in time. Some of your data may already be deleted — pressing Delete everything again is safe.";
 export const DELETE_RETRY_HINT = "Pressing Delete everything again is safe: it only removes what is left.";
 
-// describeApiError's timeout text is about the AI engine; these actions are not, so they get their own.
+// describeApiError's timeout text is about the AI; these actions are not, so they get their own.
 function isTimeout(err: unknown) {
   return err instanceof ApiClientError && err.code === "request_timeout";
 }
@@ -25,7 +25,10 @@ export function describeExportError(err: unknown, fallback: string) {
 
 export function describeDeleteError(err: unknown, fallback: string) {
   // The timeout text already says that retrying is safe.
-  return isTimeout(err) ? DELETE_TIMEOUT_MESSAGE : `${describeApiError(err, fallback)} ${DELETE_RETRY_HINT}`;
+  if (isTimeout(err)) return DELETE_TIMEOUT_MESSAGE;
+  const message = describeApiError(err, fallback);
+  // Some messages already say retrying is safe; don't say it twice.
+  return /again is safe/i.test(message) ? message : `${message} ${DELETE_RETRY_HINT}`;
 }
 
 function saveBlob(blob: Blob, filename: string) {

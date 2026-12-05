@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import Account, { ACCOUNT_DELETED_NOTICE, DELETE_TIMEOUT_MESSAGE, EXPORT_TIMEOUT_MESSAGE, describeDeleteError, describeExportError } from './Account';
+import Account, { ACCOUNT_DELETED_NOTICE, DELETE_RETRY_HINT, DELETE_TIMEOUT_MESSAGE, EXPORT_TIMEOUT_MESSAGE, describeDeleteError, describeExportError } from './Account';
 import { AuthContext } from '../context/AuthContext';
 import { ApiClientError, deleteAccount, describeApiError, downloadAccountData } from '../api/client';
 
@@ -143,7 +143,7 @@ describe('Your data page', () => {
     renderAccount();
     fireEvent.click(screen.getByRole('button', { name: 'Download my data' }));
     expect(await screen.findByText(EXPORT_TIMEOUT_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(/AI engine/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI engine|AI took/)).not.toBeInTheDocument();
   });
 
   it('a delete timeout says some data may be gone and retrying is safe, once, with no AI engine text', async () => {
@@ -154,14 +154,25 @@ describe('Your data page', () => {
     fireEvent.click(confirmButton());
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(DELETE_TIMEOUT_MESSAGE);
-    expect(alert).not.toHaveTextContent(/AI engine|brief/);
+    expect(alert).not.toHaveTextContent(/AI engine|AI took|brief/);
   });
 
   it('generation keeps its own timeout text', () => {
     const timeout = new ApiClientError(408, { code: 'request_timeout', message: 'The request timed out.', retryable: true });
-    expect(describeApiError(timeout)).toMatch(/AI engine took too long/);
+    // Spec 015: one wording for generation ("The AI took too long"); the account page keeps its own.
+    expect(describeApiError(timeout)).toMatch(/AI took too long/);
     expect(describeExportError(timeout, 'x')).toBe(EXPORT_TIMEOUT_MESSAGE);
     expect(describeDeleteError(timeout, 'x')).toBe(DELETE_TIMEOUT_MESSAGE);
+  });
+
+  it('says retrying is safe once when the message already says so', () => {
+    const unavailable = new ApiClientError(503, { code: 'account_data_unavailable', message: 'x', retryable: true });
+    const text = describeDeleteError(unavailable, 'x');
+    expect(text).toMatch(/Trying again is safe\./);
+    expect(text.match(/again is safe/gi)).toHaveLength(1);
+    expect(text).not.toContain(DELETE_RETRY_HINT);
+    const incomplete = new ApiClientError(503, { code: 'account_delete_incomplete', message: 'x', retryable: true });
+    expect(describeDeleteError(incomplete, 'x')).toContain(DELETE_RETRY_HINT);
   });
 
   it('an export error is shown through describeApiError', async () => {

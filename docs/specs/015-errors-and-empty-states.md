@@ -76,3 +76,10 @@ none.
 ## Must not break
 
 Sign-in, generation with and without a voice, repurpose, history (saving, favourites, status, delete), voice and campaign saving and deleting. Quota messages keep their reset time (`client.ts:188-196`). No paid credits.
+
+## Amendments (coordinator, 2026-12-05, after review)
+
+1. **`describeApiError` uses `explainApiError`'s wording** instead of keeping its old strings for the seven codes it already mapped (criterion 1). The old `ai_busy` case passed the server's raw message to the user, and the others said "AI engine"; one wording everywhere is clearer and leaks no server text. `src/pages/Account.test.tsx` was updated on purpose. The designer suggested it; the reviewer accepted it on condition it is recorded here.
+2. **A 404 page** (`src/pages/NotFound.tsx`) and a catch-all route were added: qa-user found that unknown URLs rendered a blank page, and "errors that say what to do next" covers it. It ships as its own commit. `App.routes.test` covers an unknown path and the `/account` route with its flag off.
+3. Setup errors (`backend_configuration_error`, `api_not_configured`) get the `contact` action, not "Try again", and "Copy code" reports a failed clipboard write.
+4. Follow-up for the backend (not in this spec): production strips `details`, so `ai_busy` loses `retryAfterMs` and the countdown falls back to "in a minute"; the backend should send `retryAfterSeconds` (spec 014, designed waits).
