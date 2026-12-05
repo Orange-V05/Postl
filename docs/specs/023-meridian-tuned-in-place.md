@@ -45,11 +45,41 @@ Add `scripts/meridian-probe.js`. It is plain JS, not bundled, and pasteable into
 - `hiddenOnScreen({ action })`: watches every text-bearing element inside the viewport and reports the longest time any of them is not legible. qa-user triggers the actions: a route change, a Dashboard tab switch (Studio → Library → Studio), a reload.
 - `rulerOverlap()`: while `scrollRun` is moving, reads the Meridian canvas (`canvas.mrd-hud`) with `getImageData` in the ruler band: right 160 px, vertical centre ± 200 px. The canvas only holds shapes and text, so it is not tainted. It reports any non-transparent pixel that falls inside the box of a visible element that has text or is a control (button, select, input, `[role=combobox]`, an element with own text), plus 4 px of padding.
 
+**How to run the probe (Measurement).**
+1. Size the window: desktop `1280 × 800`, mobile `375 × 812` (`resize_window` preset `mobile`); for the ruler also 620, 1024 and 1440. Bring the tab to the front and click inside the page.
+2. Open the page (Landing `/` signed out; Studio with a draft and Voice Match; Library), wait 2 s, scroll to the top.
+3. Paste the whole contents of `scripts/meridian-probe.js` into the JavaScript tool. It answers `meridianProbe ready`. Pasting again is harmless; a reload or full navigation removes it, so paste again after one.
+4. Run `JSON.stringify(await meridianProbe.all())`. It takes about 15 s and returns `check`, `scroll` (frames, longTasks, arrivalToLegible, decode) and `ruler`. It starts from the top, scrolls down then up, and puts the scroll position back. If `valid` is false, read `reasons`, fix them (front tab, click in the page), and run it again. Never record numbers from an invalid run.
+5. Settle: run `meridianProbe.settleRun()`, put the pointer over the page content, make one wheel notch with the `computer` scroll action (at 375 a short touch-style scroll), then run `JSON.stringify(await meridianProbe.result())`. Start mid-page (about 50% scroll) so the notch is not clamped.
+6. Hidden on screen: run `meridianProbe.hiddenOnScreen({ ms: 6000, action: 'tab switch' })`, do the action (Studio → Library → Studio, or a route change) within 6 s, then `JSON.stringify(await meridianProbe.result())`. For a reload, paste the probe and start it straight after the reload; the time before the paste is not counted.
+7. Do each page and width twice and keep the better run. Copy the numbers into the table below.
+
 **qa-user needs a way to run page JS.** Its tool list (`.claude/agents/qa-user.md`) has no JavaScript tool. The main session adds the Claude Browser JavaScript tool to that list, as spec 022 had the main session update the qa wording. If that is not possible, the engineer runs the same probe in headless Electron through a small Cypress spec (`cypress/e2e/meridian-probe.cy.ts`; Cypress is already a dev dependency, and headless Electron runs rAF at full rate). qa-user then takes only the screenshots and judgements.
 
 "Mobile" in this spec means a 375 × 812 viewport (`resize_window` preset `mobile`) on the same machine. It is not a real phone CPU, and the report says so.
 
-**Baseline:** fill the "Before" column of the table below on the current HEAD before any change in Steps 1–4.
+**Baseline:** fill the "Before" column of the table below on the current HEAD before any change in Steps 1–4. The first measured baseline is in the next table; the before/after table copies from it when each step is compared.
+
+**Baseline measured (coordinator, 2026-12-05, HEAD 9c7e88f plus the hero fix below; emulated stack, signed in as the seed user, pane in front, every run `valid`).** Landing was measured signed in, not signed out (the page body is the same). "Studio" is `/dashboard` as it opens (Studio tab, no draft on screen). One run each, not two. **Not measured yet:** Library, and `hiddenOnScreen` (reload, tab switch, route change); the qa-user "before" pass for Step 1 adds them. "n/m" means the probe ran but that field was not copied from its output at that width (the 620/1024/1440 runs were taken for the ruler and legibility columns); they are filled in on the next pass.
+
+| Page, width | Frame median / p95 / max (ms), dropped | Long tasks | Arrival-to-legible median / p95 / max (ms), not legible at end | Headings still split at 300 ms | `rulerOverlap` px on text (hits) |
+|---|---|---|---|---|---|
+| Landing 1280 | 16.7 / 16.8 / 17.3, 0% | 0 | 260 / 701 / 3184, 1 | 3 of 4 | 36 (`li` in "How it works") |
+| Landing 375 | 16.7 / 16.8 / 17.2, 0% | 0 | 268 / **1791 / 4694**, 3 (footer) | 3 of 4 | 0 |
+| Landing 620 | n/m | n/m | 376 / 640 / 6678, 2 | n/m | 107 (hero Email card) |
+| Landing 1024 | 16.7 / 16.8 / n/m, 0% | n/m | 242 / 724 / 3530, 1 | 4 of 4 | 345 ("How it works" `li` and `h2`, voice card `h3` and `p`) |
+| Landing 1440 | 16.7 / 16.8 / n/m, 0% | n/m | 260 / 714 / 4317, 2 | 2 of 3 | 0 |
+| Studio 1280 | 16.7 / 16.8 / 17.0, 0% | 0 | 129 / 545 / 627, 0 | 0 of 2 | 0 |
+| Studio 375 | 16.7 / 16.8 / 17.3, 0% | 0 | 54 / 441 / 544, 0 | 0 of 1 | 0 |
+
+Settle, Landing 1280, one wheel notch: wheel-to-95% 52.8 ms, motion settle 49.9 ms, overshoot 0.1 px. At 375 the pane's touch emulation does not deliver wheel input, so there is no settle number for mobile (phones scroll by touch, which Meridian never intercepts).
+
+What the baseline says:
+- Frame rate is not the problem where it was measured (1280 and 375 on Landing and Studio, frame medians at 1024 and 1440): 60 fps with no dropped frames and no long tasks, on this machine. The steps must keep it that way.
+- Reveals are. Every page misses the p95 ≤ 300 ms target: Landing at every width (p95 up to 1.8 s at 375, max up to 6.7 s at 620, and some text never legible before the run ends), and Studio too (p95 545 ms at 1280, 441 ms at 375).
+- Scrolling measured on a wheel notch is already fast (53 ms to 95%, no overshoot), so Step 3b (smooth mode) has to prove it is better than native, not only meet ≤ 200 ms.
+- The canvas draws on settled text at 620, 1024 and 1280 (the arrival counter and the reticle label, Step 2). The ruler itself is off (`ruler: false`).
+- Found during the baseline, fixed separately (not a Meridian change): the hero Idea card's `-translate-x-1/2` was cancelled by Framer Motion's inline `transform`, so at 375 px the page was 455 px wide and scrolled sideways (the menu button was off screen). The numbers above for 375 were taken after the fix.
 
 ### Step 1: readable on arrival (reveals, decode, stripes)
 1. **Never hide what is already on screen.** At init, and at every rescan, an element that intersects the viewport is registered as revealed (`register(spec, true)`). Only content below the viewport is hidden and waits for its reveal. As a result, tab switches, data loads and the 300 ms start delay no longer blank panels. The reveal plays for content you scroll to, which is where the look lives.
