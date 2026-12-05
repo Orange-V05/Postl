@@ -170,3 +170,65 @@ Dark versions of first run and Your Voice are in `docs/design/screens/` too. Not
 **Findings for later:** Platform Fit scored 98 on an X draft 54 characters over the 280 limit (M2 truth fixes); Meridian delays panels 5–8 s and its readout overlaps Voice Match at 375 px (M3 removes it); trash icon also opens the edit form.
 
 **M1 Safe is complete.** Gate on HEAD: 359 unit tests, tsc, both builds, voice test, rules 55/55, account emulator test, root and backend `npm audit --audit-level=high` clean, secret scan clean.
+
+## Cycle 14 — 2026-12-04 — M2: "Your Voice", not "Brand" (spec 021)
+
+**Shipped** (local): `b6b0a18` every user-facing "Brand" says "Your Voice" / "voice"; code identifiers and the `brands` collection unchanged. `c2a4831` the export note says voices.
+
+## Cycle 15 — 2026-12-04 — M2: Campaigns behind a flag (spec 022)
+
+**Shipped** (local): `17ee3f0` the Campaign tab and picker only show with `VITE_FLAG_CAMPAIGNS=true`; `58ee484` qa-user's must-not-break check expects them hidden.
+
+## Cycle 16 — 2026-12-04 — M2: screens that tell the truth at any width (spec 017)
+
+**Shipped** (local): `ad045d6` a draft over a platform's own limit is never a strong fit (Platform Fit capped, with the reason); `1d7355e` the landing page no longer promises campaigns; `2e2ffc0` Meridian's ruler off (superseded by spec 023); `1dc3caa` Library shows each post's format; `c671d3b` Studio, voice and campaign screens work at 375 px.
+
+## Cycle 17 — 2026-12-04 — M2: voice engine v1 and a live profile (spec 018)
+
+**Shipped** (local): `b4859f8` voice-v1 (posts with paragraphs, curly apostrophes, better signature words); `6cfc9e2` the `firstRun` flag (off; on in the emulated stack); `9a1d8a4` the voice profile updates live as you paste, behind `firstRun`.
+
+## Cycle 18 — 2026-12-05 — M2: errors that say what to do next (spec 015)
+
+**Shipped** (local): `e861068` every API error says what happened and what to do, with a button (Try again with a countdown, Sign in again, Choose a voice, Copy code); `d5ed910` failed loads say so instead of "empty", failed deletes put the item back, empty states say what the screen is for; `9c7e88f` a 404 page. Amendments recorded in the spec.
+
+## Cycle 19 — 2026-12-05 — M2: Meridian kept and tuned in place (spec 023)
+
+The human's call: keep Meridian and its look, tune it, compare before/after on desktop and mobile, revert what gets worse. Every step was measured with `scripts/meridian-probe.js`. The browser pane was hidden most of the day, so most runs used the headless harness (`cypress/probe/`). Each run swapped only `meridian.js` / `useMeridian.ts` between versions.
+
+**Shipped** (local):
+- `9d0a070` the probe and the baseline.
+- `3f6a7f6` the landing hero no longer pushes the phone page to 455 px wide (found during the baseline).
+- `f9af80d` reveals finish in 200–260 ms, content on screen is never hidden, and only opacity and transform animate.
+- `24a039b` less floaty springs, stepped exactly, so they stay stable on slow frames.
+- `7f1722c` navbar controls are tracked where they are on screen.
+- `5dd527a` the ruler is back, only where there is room.
+- `6c66fd1` reduced motion turns the motion off.
+- `9b1fd1b` nothing is drawn on text you can already read.
+- `c01fecf` Meridian is cleaned up on unmount.
+- `7d3df99` 3b recorded.
+- Probe and harness commits: `ce3ee12`, `6031b48`, `7fe636e`, `61fe84e`.
+
+**Measured, before → after:**
+- Time until the slowest 5% of Landing text is readable: 4.6 s → 0.11 s at 375 px, 1.2 s → 0.31 s at 1280.
+- Headings still scrambled at 300 ms: most → none.
+- Canvas pixels on readable text: up to 345 → 0 (ruler band); 18,854 → 186 on a first stop-and-go pass at 375.
+- After a wheel notch, elements trailed for 67 ms → stop with the page, no overshoot.
+- Frames: 60 fps, no long tasks, unchanged throughout.
+
+**Reverted:**
+- Step 3b, Meridian's smooth wheel mode: 204–244 ms to 95% of a notch, against ≤ 200 ms required and 73–88 ms native. It would also glide on top of a trackpad's momentum. Scrolling stays native.
+
+**Review and QA:**
+- The reviewer caught an Euler spring that diverged on frames over ~48 ms (fixed before commit) and a code line hidden after a comment during cleanup (fixed, with a test).
+- QA (pane, 60 Hz, visible) confirmed ruler modes:
+  - off at 375, 620 and 1024;
+  - ticks at 1280;
+  - full at 1440, beside the Voice Match card.
+- Must-not-break passed before the commits. One run was disturbed by my own file swaps against the live dev server, and the swaps now never overlap a pane QA run.
+
+**Left for later:**
+- The ruler's percentage reads "094" (designer, M3).
+- A few px of bracket lag at high scroll speed, kept deliberately.
+- Framer Motion entrance animations (outside Meridian) still hold Studio panels at opacity 0 in a hidden pane (spec 014).
+- Dashboard opens scrolled down when you arrive from a scrolled Landing.
+- Voice-card icon buttons have no names (spec 016).
