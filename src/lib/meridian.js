@@ -41,7 +41,8 @@
  * All element motion runs through the Web Animations API, composited on top of
  * your own styles, so hover effects and CSS transforms keep working and
  * destroy() leaves the page exactly as it was. prefers-reduced-motion turns
- * everything into a quiet fade.
+ * the motion off: nothing is hidden, faded or decoded, scrolling stays native,
+ * and no overlay is drawn. Changing the setting restarts Meridian live.
  *
  * MIT License.
  */
@@ -200,6 +201,39 @@ const Meridian = (function () {
 
   // ───────────────────────────────────────── the engine
 
+  // Reduced motion: an instance that does nothing to the page. It only listens for the setting
+  // to change, and then starts Meridian again with the same options.
+  function quietInstance(o, userOpts) {
+    var destroyed = false, onChange = null;
+    var api = {
+      version: VERSION,
+      options: o,
+      scrollTo: function (target, opts) {
+        var off = (opts && opts.offset) || 0, y;
+        if (typeof target === 'number') y = target;
+        else {
+          var el = typeof target === 'string' ? doc.querySelector(target) : target;
+          if (!el) return;
+          y = el.getBoundingClientRect().top + (window.scrollY || 0) - (o.anchorOffset || 0) - off;
+        }
+        window.scrollTo(0, Math.max(0, y));
+      },
+      refresh: function () {},
+      get velocity() { return 0; },
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        if (onChange) reducedQuery.removeEventListener('change', onChange);
+        if (instance === api) instance = null;
+      }
+    };
+    if (reducedQuery && reducedQuery.addEventListener) {
+      onChange = function () { api.destroy(); Meridian.init(userOpts); };
+      reducedQuery.addEventListener('change', onChange);
+    }
+    return api;
+  }
+
   function create(userOpts) {
     var o = {}, k;
     for (k in DEFAULTS) o[k] = DEFAULTS[k];
@@ -208,8 +242,11 @@ const Meridian = (function () {
 
     var reduced = !!(reducedQuery && reducedQuery.matches);
     if (reduced) {
-      o.smooth = false; o.silk = 0; o.warp = 0; o.chroma = 0; o.depth = 0;
+      // prefers-reduced-motion: motion off. Nothing is hidden, faded or decoded, scrolling stays
+      // native, and no canvas is created (no brackets, reticle, ruler or streaks).
+      o.reveal = false; o.smooth = false; o.silk = 0; o.warp = 0; o.chroma = 0; o.depth = 0;
       o.decode = ''; o.hud = false; o.reticle = false; o.ruler = false; o.streaks = false;
+      return quietInstance(o, userOpts);
     }
     if (!supportsWAAPI) { o.reveal = false; o.silk = 0; o.warp = 0; o.chroma = 0; o.depth = 0; }
     if (!supportsComposite) o.warp = 0;          // 3D bending needs additive transforms
@@ -364,7 +401,6 @@ const Meridian = (function () {
           }
         }
       }
-      if (reduced && o.reveal) a.kind = 'fade';
 
       registry.set(el, a);
       atoms.push(a);

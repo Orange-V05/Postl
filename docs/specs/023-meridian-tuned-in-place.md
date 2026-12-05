@@ -120,6 +120,8 @@ Look kept: while scrolling Landing at 1280, the canvas draws in 87 of 250 sample
   - A one-frame jump (tab switch, route change) is not counted as speed.
 - **Left for the designer (M3):** the percentage reads as a 3-digit "094", close to the removed counter.
 
+**Step 5 checked (coordinator, 2026-12-05): kept.** `cypress/probe/meridian-reduced.cy.ts` emulates `prefers-reduced-motion: reduce` through the debugger protocol. On Landing and the Studio, at 1280 and 375, it scrolls the page and checks every frame: no `canvas.mrd-cv`, no decode spans, and no text below 0.8 opacity outside `[data-meridian-ignore]` and disabled controls. It passes with Step 5. It fails on the previous code, which hid content at opacity 0 and faded it in.
+
 ### Step 1: readable on arrival (reveals, decode, stripes)
 1. **Never hide what is already on screen.** At init, and at every rescan, an element that intersects the viewport is registered as revealed (`register(spec, true)`). Only content below the viewport is hidden and waits for its reveal. As a result, tab switches, data loads and the 300 ms start delay no longer blank panels. The reveal plays for content you scroll to, which is where the look lives.
 2. **A watchdog that does not depend on rAF.** On every scroll event and rescan, a `setTimeout` (500 ms) forces any still-hidden element whose box is inside the viewport to its final state. Timers run, slowly, in hidden tabs, so screenshots of a background pane never show blank panels.

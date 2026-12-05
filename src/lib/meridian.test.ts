@@ -12,6 +12,7 @@ let keyframes: Array<{ el: Element; frame: Frame }> = [];
 let rafQueue: Array<FrameRequestCallback> = [];
 let scrollY = 0;
 let frameT = 0;
+let mq: { matches: boolean; addEventListener: unknown; removeEventListener: unknown; fire: () => void; listenerCount: () => number };
 
 const saved = {
   animate: Element.prototype.animate,
@@ -62,7 +63,16 @@ function stubBrowser({ reduced = false } = {}) {
   Object.defineProperty(FakeKeyframeEffect.prototype, 'composite', { get: () => 'replace', configurable: true });
   vi.stubGlobal('KeyframeEffect', FakeKeyframeEffect);
   vi.stubGlobal('CSS', { supports: () => true });
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: reduced, addEventListener() {}, removeEventListener() {} })));
+  // one shared, controllable (prefers-reduced-motion) query: tests flip `matches` and call `fire()`
+  const listeners = new Set<() => void>();
+  mq = {
+    matches: reduced,
+    addEventListener: (_t: string, fn: () => void) => { listeners.add(fn); },
+    removeEventListener: (_t: string, fn: () => void) => { listeners.delete(fn); },
+    fire: () => { Array.from(listeners).forEach((fn) => fn()); },
+    listenerCount: () => listeners.size,
+  };
+  vi.stubGlobal('matchMedia', vi.fn(() => mq));
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { rafQueue.push(cb); return rafQueue.length; });
   vi.stubGlobal('cancelAnimationFrame', () => {});
   // jsdom has no IntersectionObserver: report every observed element as near the viewport.
@@ -726,5 +736,66 @@ describe('Meridian, spec 023 step 4: the ruler returns where there is room', () 
     expect(inside).toEqual([]);
     expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the rest of the tape still draws
     instance.destroy();
+  });
+});
+
+describe('Meridian, spec 023 step 5: prefers-reduced-motion turns the motion off', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    restoreBrowser();
+  });
+
+  const pageHtml = `
+    <h2 data-y="100">On screen heading</h2>
+    <p data-y="900">Below the fold</p>
+    <div data-y="1000" data-h="200" style="background-color: rgb(200, 30, 40)"><p>A card</p></div>`;
+
+  it('1.4 with reduced motion: no animate calls, no canvas, reveal and smooth off', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    stubBrowser({ reduced: true });
+    const Meridian = await loadMeridian();
+    const root = page(pageHtml);
+    const instance = Meridian.init({ root })!;
+    runFrames(200);
+    scrollTo(600);
+    runFrames(500);
+    vi.advanceTimersByTime(2000);
+
+    expect(keyframes).toEqual([]); // nothing hidden, faded, moved or decoded
+    expect(document.querySelector('canvas.mrd-cv')).toBeNull();
+    expect(instance.options).toMatchObject({ reveal: false, smooth: false, silk: 0, warp: 0, chroma: 0, depth: 0 });
+    expect(root.querySelector('.mrd-c')).toBeNull();
+    expect(root.querySelector('h2')!.textContent).toBe('On screen heading');
+    instance.destroy();
+    expect(mq.listenerCount()).toBe(0);
+  });
+
+  it('switching the setting live restarts Meridian, both ways', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    stubBrowser({ reduced: false });
+    const Meridian = await loadMeridian();
+    const root = page(pageHtml);
+    Meridian.init({ root });
+    expect(Meridian.instance!.options.reveal).toBe(true);
+    expect(document.querySelectorAll('canvas.mrd-cv').length).toBe(1);
+
+    // the user turns reduced motion on
+    mq.matches = true;
+    mq.fire();
+    expect(Meridian.instance).not.toBeNull();
+    expect(Meridian.instance!.options).toMatchObject({ reveal: false, smooth: false });
+    expect(document.querySelector('canvas.mrd-cv')).toBeNull();
+    // the page is left as it was: content that was hidden below the fold is shown again
+    expect(root.querySelector('.mrd-c')).toBeNull();
+    expect(mq.listenerCount()).toBe(1);
+
+    // and off again
+    mq.matches = false;
+    mq.fire();
+    expect(Meridian.instance!.options.reveal).toBe(true);
+    expect(document.querySelectorAll('canvas.mrd-cv').length).toBe(1);
+    expect(mq.listenerCount()).toBe(1);
+    Meridian.instance!.destroy();
+    expect(mq.listenerCount()).toBe(0);
   });
 });
