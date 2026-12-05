@@ -64,6 +64,11 @@ function settle(key: string, path: string, notches = 1) {
     win.scrollTo(0, 100);
     await new Promise((r) => win.setTimeout(r, 1200));
     (win as any).meridianProbe.settleRun();
+    // Per-frame scroll positions while the wheel input plays out: how even the motion is.
+    const ys: number[] = [];
+    (win as any).__settleYs = ys;
+    const rec = () => { ys.push(win.scrollY); if (ys.length < 120) win.requestAnimationFrame(rec); };
+    win.requestAnimationFrame(rec);
   });
   cy.window().then((win) => {
     // The app runs in an iframe of the Cypress runner, possibly scaled; convert to top-level pixels.
@@ -87,7 +92,14 @@ function settle(key: string, path: string, notches = 1) {
   cy.get<number>('@startY').then((startY) => {
     cy.window().then({ timeout: 30000 }, async (win) => {
       const r = await (win as any).meridianProbe.result();
-      results[key] = { ...r, scrolledPx: Math.round(win.scrollY - startY) };
+      const ys: number[] = (win as any).__settleYs || [];
+      const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i])).filter((d) => d > 0.5);
+      results[key] = {
+        ...r,
+        scrolledPx: Math.round(win.scrollY - startY),
+        framesMoving: steps.length,
+        maxStepPx: Math.round(Math.max(0, ...steps)),
+      };
     });
   });
 }
@@ -149,6 +161,7 @@ describe('Meridian probe (spec 023)', () => {
     for (const s of SIZES) {
       cy.viewport(s.w, s.h);
       settle(`settle-studio-${s.name}`, '/dashboard');
+      settle(`settle3-studio-${s.name}`, '/dashboard', 3);
     }
     cy.viewport(1280, 800);
     // Hidden on screen: a tab switch Studio -> Library -> Studio, and a route change.
