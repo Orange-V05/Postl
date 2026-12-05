@@ -63,7 +63,7 @@ const Meridian = (function () {
     wheelMultiplier: 1,
     reveal: true,          // scan materialisation
     threshold: 1,          // start when an element's top passes this fraction of the viewport (1 = as it enters)
-    silk: 0.6,             // elements trail behind on springs while scrolling (0 = off)
+    silk: 0.25,            // elements trail behind on springs while scrolling (0 = off)
     warp: 0.35,            // speed bends the page (0 = off)
     chroma: 0,             // kept for compatibility; the drop-shadow tone split was removed (no filters animate)
     depth: 0.5,            // content fades slightly toward the screen edges (0 = off)
@@ -1010,8 +1010,20 @@ const Meridian = (function () {
     var DURATION = { text: 200, cipher: 200, card: 240, line: 200, media: 260, fade: 700 };
     var STAGGER_STEP = 25, STAGGER_CAP = 75;
 
-    var STIFF = 150, DAMP = 2 * Math.sqrt(150) * 0.62;
+    // silk spring: critically damped (ratio 1.0, stiffness 300), so elements settle without overshoot
+    // or wobble. It is stepped in closed form (silkStep), which stays exact and stable for any frame
+    // length; an Euler step with these constants diverges on frames longer than about 48 ms.
+    var STIFF = 300, OMEGA = Math.sqrt(STIFF);
+    // the warp spring stays semi-implicit Euler: with these constants it is stable up to the 50 ms frame cap
     var WSTIFF = 70, WDAMP = 2 * Math.sqrt(70) * 0.55;
+
+    // Advances a.y / a.vy towards `target` (held for the step) by h seconds:
+    // x(t) = (x0 + (v0 + w x0) t) e^(-w t), v(t) = (v0 - w (v0 + w x0) t) e^(-w t)
+    function silkStep(a, target, h) {
+      var x0 = a.y - target, b = a.vy + OMEGA * x0, e = Math.exp(-OMEGA * h);
+      a.y = target + (x0 + b * h) * e;
+      a.vy = (a.vy - OMEGA * b * h) * e;
+    }
 
     function kick() {
       if (destroyed || raf) return;
@@ -1126,8 +1138,7 @@ const Meridian = (function () {
           var weight = 0.22 + 0.62 * Math.min(Math.abs(d), 1.4) + 0.2 * clamp(cx / vw, 0, 1);
           target = clamp(vel * 0.0105 * o.silk * weight, -70, 70) * (0.25 + 0.75 * tall);
         }
-        a.vy += (STIFF * (target - a.y) - DAMP * a.vy) * dt;
-        a.y += a.vy * dt;
+        silkStep(a, target, dt);
         if (Math.abs(a.y - target) < 0.02 && Math.abs(a.vy) < 0.2) { a.y = target; a.vy = 0; }
         else busy = true;
 

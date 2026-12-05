@@ -117,11 +117,11 @@ async function loadMeridian(): Promise<MeridianModule['default']> {
   return (await import('./meridian')).default;
 }
 
-/** Runs queued animation frames, 16 ms apart, for `ms` of frame time. */
-function runFrames(ms: number) {
+/** Runs queued animation frames, `step` ms apart (16 by default), for `ms` of frame time. */
+function runFrames(ms: number, step = 16) {
   const end = frameT + ms;
   while (frameT < end) {
-    frameT += 16;
+    frameT += step;
     const queue = rafQueue;
     rafQueue = [];
     queue.forEach((cb) => cb(frameT));
@@ -399,6 +399,80 @@ describe('Meridian, spec 023 step 2: overlays keep the look and stay off text', 
     expect(draws.some((d) => d.fn === 'stroke')).toBe(true); // arrival brackets
     expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // beam and scanlines
     expect(draws.filter((d) => d.fn === 'fillText' || d.fn === 'strokeText')).toEqual([]);
+    instance.destroy();
+  });
+});
+
+describe('Meridian, spec 023 step 3a: silk springs settle fast, without overshoot', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    stubBrowser();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    restoreBrowser();
+  });
+
+  /** The silk offset (px) in each transform keyframe written for `el`, from index `from` on. */
+  function offsetsOf(el: Element, from = 0) {
+    return keyframes.slice(from)
+      .filter((k) => k.el === el && typeof k.frame.transform === 'string')
+      .map((k) => Number(/translateY\((-?[\d.]+)px\)/.exec(k.frame.transform as string)?.[1] ?? NaN));
+  }
+
+  it('after a scroll stops, offsets fall below 0.5 px within 300 ms of frames and never overshoot by more than 1 px', async () => {
+    const Meridian = await loadMeridian();
+    // on screen before and after the scroll (already revealed, so the offset is silk only),
+    // like the elements the probe samples
+    const root = page(`<p data-y="600">Trailing text</p><p data-y="760">More text</p>`);
+    const instance = Meridian.init({ root, ruler: false, reticle: false })!;
+    const els = Array.from(root.children);
+    runFrames(100);
+
+    // scroll down at about 2000 px/s for a quarter of a second (495 px)
+    for (let i = 0; i < 15; i++) { scrollY += 33; document.dispatchEvent(new Event('scroll')); runFrames(16); }
+    const duringScroll = els.flatMap((el) => offsetsOf(el));
+    expect(Math.max(...duringScroll)).toBeGreaterThan(1); // silk is on: elements trail while scrolling
+
+    const stoppedAt = keyframes.length;
+    runFrames(300);
+    for (const el of els) {
+      const after = offsetsOf(el, stoppedAt);
+      expect(after.length).toBeGreaterThan(0);
+      expect(Math.abs(after.at(-1)!)).toBeLessThan(0.5);
+      // trailing a downward scroll is a positive offset; overshoot is how far it swings past 0
+      expect(Math.max(0, ...after.map((v) => -v))).toBeLessThanOrEqual(1);
+    }
+    instance.destroy();
+  });
+
+  // Long frames (a busy or throttled tab): Meridian caps dt at 50 ms. An Euler step with the 3a
+  // constants diverges above ~48 ms and jitters between ~29 and 48 ms; the closed-form step does not.
+  it.each([50, 40])('stays bounded and settles without overshoot with %i ms frames', async (step) => {
+    const Meridian = await loadMeridian();
+    const root = page(`<p data-y="600">Trailing text</p><p data-y="760">More text</p>`);
+    const instance = Meridian.init({ root, ruler: false, reticle: false })!;
+    const els = Array.from(root.children);
+    runFrames(100, step);
+
+    // about 2000 px/s for a quarter of a second, in long frames
+    const perFrame = Math.round(2 * step);
+    for (let t = 0; t < 250; t += step) { scrollY += perFrame; document.dispatchEvent(new Event('scroll')); runFrames(step, step); }
+    const during = els.flatMap((el) => offsetsOf(el));
+    expect(Math.max(...during.map(Math.abs))).toBeLessThan(20); // bounded: trailing is a few px
+
+    const stoppedAt = keyframes.length;
+    runFrames(800, step);
+    for (const el of els) {
+      const after = offsetsOf(el, stoppedAt);
+      expect(after.length).toBeGreaterThan(0);
+      expect(Math.max(...after.map(Math.abs))).toBeLessThan(20);
+      expect(Math.abs(after.at(-1)!)).toBeLessThan(0.5);
+      expect(Math.max(0, ...after.map((v) => -v))).toBeLessThanOrEqual(1);
+      // no jitter: once past its peak the offset only falls (values are rounded to 0.01 px)
+      const peak = after.indexOf(Math.max(...after));
+      after.slice(peak).forEach((v, i, rest) => { if (i > 0) expect(v).toBeLessThanOrEqual(rest[i - 1] + 0.01); });
+    }
     instance.destroy();
   });
 });

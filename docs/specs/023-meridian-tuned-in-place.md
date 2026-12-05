@@ -97,6 +97,17 @@ Long tasks: 0 everywhere, before and after. What the probe still counts as "not 
 
 Look kept: while scrolling Landing at 1280, the canvas draws in 87 of 250 samples (112 before), with about a third of the pixels (no counters or labels). Brackets show around single cards (QA: landing demo card, AI Engine, Brief detail). In tight grids, brackets that would land on a neighbour are skipped (Step 2.3). qa-user passed must-not-break at 1280. The 375 checks were done headless because the pane's servers stopped during a pause.
 
+**Step 3a measured (coordinator, 2026-12-05): kept.** Headless Electron, Steps 1–2 vs Steps 1–2 + 3a, with `meridian.js` swapped between runs. Settle used one real wheel notch, sent through the browser's debugger protocol (`Input.dispatchMouseEvent`, 100 px), on the Studio:
+
+| Studio, one wheel notch | Wheel-to-95% (ms) | Motion settle after the page stops (ms) | Overshoot (px) |
+|---|---|---|---|
+| 1280, before → after | 69.5 → 78.3 (native scroll; run-to-run noise) | 66.6 → 0 | 0.1 → 0 |
+| 375, before → after | 59.8 → 57.6 | 66.6 → 0 | 0.1 → 0 |
+
+- Frame times, long tasks, arrival-to-legible and canvas pixels on text are unchanged at every valid width (three alternating runs).
+- Landing 1280's frame p95 is noisy for the unchanged code too: 17.0 / 33.3 / 33.3 ms, against 32.5 / 20.4 / 33.2 ms with 3a.
+- Reviewer finding, fixed before commit: an Euler step with the 3a constants diverges on frames longer than about 48 ms (a slow phone or a throttled tab). The silk spring now uses the exact closed-form critically damped step. Unit tests cover 16, 40 and 50 ms frames.
+
 ### Step 1: readable on arrival (reveals, decode, stripes)
 1. **Never hide what is already on screen.** At init, and at every rescan, an element that intersects the viewport is registered as revealed (`register(spec, true)`). Only content below the viewport is hidden and waits for its reveal. As a result, tab switches, data loads and the 300 ms start delay no longer blank panels. The reveal plays for content you scroll to, which is where the look lives.
 2. **A watchdog that does not depend on rAF.** On every scroll event and rescan, a `setTimeout` (500 ms) forces any still-hidden element whose box is inside the viewport to its final state. Timers run, slowly, in hidden tabs, so screenshots of a background pane never show blank panels.
