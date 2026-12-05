@@ -232,3 +232,15 @@ The human's call: keep Meridian and its look, tune it, compare before/after on d
 - Framer Motion entrance animations (outside Meridian) still hold Studio panels at opacity 0 in a hidden pane (spec 014).
 - Dashboard opens scrolled down when you arrive from a scrolled Landing.
 - Voice-card icon buttons have no names (spec 016).
+
+## 2026-12-06: finished M2 cycles pushed, with two deploy fixes and a privacy fix
+
+**Pushed:** everything above, plus specs 024–027, the legal drafts and the reworked design proposal (`docs/design/m3-reworked/`).
+
+**Vercel was failing:** both M2 builds failed on Vercel. `.vercelignore` left out `backend/`, but the live voice profile (spec 018) imports `backend/src/services/voice/voiceProfile.js`. Reproduced by building a copy of exactly the upload set (TS2307). Fixed in `37f4fc1`: only that file and its types are re-included, and a test checks every backend import is listed.
+
+**CI was failing:** the frontend job had been red since M1, because the unit suite runs the backend tests without backend dependencies. Fixed: all four CI jobs are green on `37f4fc1`.
+
+**Google Analytics ran without consent:** product-lead found Firebase Analytics starting for every production visitor (a measurement ID is set in Vercel). Removed, along with its CSP hosts, and a test keeps it out (`d575d32`). Analytics comes back only through spec 025.
+
+**Live:** postl.vercel.app serves the M2 frontend, with no Google Analytics hosts in its CSP. The Firestore rules are unchanged since M1, and M2 writes the same fields as M1, so the human can deploy them now.
