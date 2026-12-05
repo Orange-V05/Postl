@@ -1,5 +1,4 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
-import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getAuth, Auth, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, Firestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { validateFirebaseClientConfig } from './config/firebaseConfig';
@@ -37,13 +36,8 @@ if (firebaseReady && firebaseConfigState.config) {
     }
   }
 
-  if (typeof window !== 'undefined' && firebaseConfigState.config.measurementId && !import.meta.env.DEV && !import.meta.env.TEST) {
-    isSupported().then((supported) => {
-      if (supported && app) getAnalytics(app);
-    }).catch(() => {
-      // Analytics should never break authentication, Firestore, rendering, or tests.
-    });
-  }
+  // No Google Analytics: it started for every visitor without consent. Analytics comes back only
+  // through spec 025 (EU-hosted, consent first, default off).
 } else if (import.meta.env.DEV) {
   console.warn(firebaseConfigDeveloperError);
 }

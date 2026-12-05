@@ -63,7 +63,7 @@ describe('vercel.json security headers', () => {
   it('keeps script-src tight: no unsafe-eval, no unsafe-inline, no wildcard or scheme-only source', () => {
     const scripts = sources('script-src');
     // apis.google.com: Firebase Auth's gapi iframe loader, which runs on every page (qa-user found it under Report-Only).
-    expect(scripts).toEqual(["'self'", 'https://apis.google.com', 'https://www.googletagmanager.com']);
+    expect(scripts).toEqual(["'self'", 'https://apis.google.com']);
     expect(cspValue).not.toContain("'unsafe-eval'");
     for (const source of scripts) {
       expect(source).not.toContain('*');
@@ -90,17 +90,16 @@ describe('vercel.json security headers', () => {
       'https://identitytoolkit.googleapis.com', // Firebase Auth REST
       'https://securetoken.googleapis.com', // Firebase token refresh
       'https://firestore.googleapis.com', // Firestore WebChannel over HTTPS
-      'https://firebase.googleapis.com', // Analytics config
-      'https://firebaseinstallations.googleapis.com', // Analytics installations
-      'https://*.google-analytics.com',
-      'https://*.analytics.google.com',
-      'https://*.googletagmanager.com',
+      'https://firebase.googleapis.com', // Firebase config
+      'https://firebaseinstallations.googleapis.com', // Firebase installations
     ]) {
       expect(connect).toContain(origin);
     }
+    // No Google Analytics without consent (spec 025): its hosts are not allowed anywhere.
+    expect(cspValue).not.toMatch(/google-analytics|googletagmanager|analytics\.google/);
     expect(sources('style-src')).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com']));
     expect(sources('font-src')).toEqual(expect.arrayContaining(["'self'", 'https://fonts.gstatic.com']));
-    expect(sources('img-src')).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:', 'https://*.google-analytics.com', 'https://*.googletagmanager.com']));
+    expect(sources('img-src')).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:']));
     expect(sources('frame-src')).toEqual(['https://postl-0.firebaseapp.com']);
   });
 
