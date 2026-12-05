@@ -1,4 +1,16 @@
-backend/
+# The backend deploys on Render, not Vercel. Everything under backend/ stays out of the Vercel upload
+# except the voice engine, which the frontend imports to show the voice profile live
+# (src/lib/voiceEngine.ts). It is self-contained: no imports, no secrets.
+# src/vercelignore.test.ts checks that every backend file the frontend imports is listed here.
+backend/*
+!backend/src/
+backend/src/*
+!backend/src/services/
+backend/src/services/*
+!backend/src/services/voice/
+backend/src/services/voice/*
+!backend/src/services/voice/voiceProfile.js
+!backend/src/services/voice/voiceProfile.d.ts
 venv/
 node_modules/
 dist/
