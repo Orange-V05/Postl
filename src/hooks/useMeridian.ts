@@ -33,6 +33,9 @@ export function useMeridian(darkMode: boolean) {
       cancelled = true;
       window.clearTimeout(timer);
       instance?.destroy();
+      // A live prefers-reduced-motion change makes Meridian replace itself with a new instance that
+      // this effect never saw; destroy whatever is current too, so nothing outlives the app.
+      Meridian.instance?.destroy();
     };
   }, [pathname, darkMode]);
 }
