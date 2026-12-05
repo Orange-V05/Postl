@@ -120,6 +120,21 @@ Look kept: while scrolling Landing at 1280, the canvas draws in 87 of 250 sample
   - A one-frame jump (tab switch, route change) is not counted as speed.
 - **Left for the designer (M3):** the percentage reads as a 3-digit "094", close to the removed counter.
 
+**Step 3b measured (coordinator, 2026-12-05): reverted; POSTL keeps native scrolling.** Headless, Studio, real wheel input through the debugger protocol, native vs `smooth: true, smoothness: 16, wheelMultiplier: 1`:
+
+| Studio | Wheel-to-95%, native → smooth (ms) | Frames in motion, native → smooth | Largest single-frame step, native → smooth (px) |
+|---|---|---|---|
+| 1280, 1 notch | 88 → 244 | 1 → 16 | 100 → 23 |
+| 1280, 3 notches | 240 → 352 | 3 → 25 | 100 → 31 |
+| 375, 1 notch | 73 → 204 | 1 → 16 | 100 → 23 |
+| 375, 3 notches | 257 → 375 | 3 → 25 | 100 → 31 |
+
+- Frames, long tasks, legibility and ruler overlap were equal.
+- Smooth mode spreads a notch over more frames, but it misses the spec's own bar (wheel-to-95% ≤ 200 ms) at both widths.
+- Its wheel handler also takes every wheel event, including a trackpad's stream of small deltas, and glides on top of the OS's own momentum. That makes trackpads floatier, the opposite of what was asked.
+- Headless Electron jumps a native notch in one frame. A real Chrome on Windows animates native wheel scrolling itself, so the native column understates how smooth native already is.
+- `useMeridian` keeps Meridian's default `smooth: false`, and its test asserts it (criterion 2).
+
 **Step 5 checked (coordinator, 2026-12-05): kept.** `cypress/probe/meridian-reduced.cy.ts` emulates `prefers-reduced-motion: reduce` through the debugger protocol. On Landing and the Studio, at 1280 and 375, it scrolls the page and checks every frame: no `canvas.mrd-cv`, no decode spans, and no text below 0.8 opacity outside `[data-meridian-ignore]` and disabled controls. It passes with Step 5. It fails on the previous code, which hid content at opacity 0 and faded it in.
 
 ### Step 1: readable on arrival (reveals, decode, stripes)
