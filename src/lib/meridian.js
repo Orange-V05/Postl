@@ -7,21 +7,21 @@
  *
  *   Scan materialisation   Each element is "printed" into existence: targeting
  *                          brackets lock onto its outline, then a light beam
- *                          sweeps down through it. Above the beam the element is
- *                          real; below it there are only faint scanlines. Images
- *                          come through overexposed and colour-shifted, then
- *                          develop to their true colour.
- *   Cipher headings        Large headings decode letter by letter: a wave of
- *                          flickering glyphs runs ahead of the real text.
+ *                          sweeps down through it while the element fades in
+ *                          (opacity only); below the beam there are faint
+ *                          scanlines. Content already on screen is never hidden,
+ *                          and a timer finishes any reveal that rAF can't (hidden
+ *                          tabs), so text is readable as soon as it arrives.
+ *   Cipher headings        Large headings decode letter by letter: a short wave
+ *                          of flickering glyphs runs ahead of the real text.
  *   Velocity warp          The faster you scroll, the more the page bends, like
- *                          a curved display, and splits into red/blue fringes
- *                          along the direction of travel. When you stop, every
- *                          element springs flat on its own spring.
+ *                          a curved display. When you stop, every element
+ *                          springs flat on its own spring.
  *   Negative-space streaks Light streaks fly through the empty space between
  *                          content at speed, never over the content itself.
  *   Autofocus              When you slow down, a reticle locks onto the image,
  *                          card or heading closest to the centre of the screen,
- *                          labels it, then dissolves.
+ *                          frames it with corner brackets, then dissolves.
  *   Tape ruler             A ticking measuring tape on the right edge shows where
  *                          you are and how fast you're moving.
  *
@@ -62,10 +62,10 @@ const Meridian = (function () {
     smoothness: 9,         // higher = snappier
     wheelMultiplier: 1,
     reveal: true,          // scan materialisation
-    threshold: 0.88,       // start when an element's top passes this fraction of the viewport
+    threshold: 1,          // start when an element's top passes this fraction of the viewport (1 = as it enters)
     silk: 0.6,             // elements trail behind on springs while scrolling (0 = off)
     warp: 0.35,            // speed bends the page (0 = off)
-    chroma: 0.4,           // tone split at speed (0 = off)
+    chroma: 0,             // kept for compatibility; the drop-shadow tone split was removed (no filters animate)
     depth: 0.5,            // content fades slightly toward the screen edges (0 = off)
     hud: true,             // brackets, scan beams and other overlay graphics
     reticle: true,         // autofocus frame
@@ -94,7 +94,6 @@ const Meridian = (function () {
   var supportsWAAPI = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
   var supportsIndividual = !!(window.CSS && CSS.supports && CSS.supports('translate', '1px 1px') && CSS.supports('scale', '1'));
   var supportsComposite = typeof KeyframeEffect !== 'undefined' && 'composite' in KeyframeEffect.prototype;
-  var supportsClip = !!(window.CSS && CSS.supports && CSS.supports('clip-path', 'inset(1px 2px 3px 4px)'));
   var reducedQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function parseColor(str) {
@@ -204,7 +203,7 @@ const Meridian = (function () {
     var registry = new WeakMap();
     var visible = new Set();
     var cleanups = [];
-    var raf = 0, idle = true, lastT = 0, firstFrame = true, destroyed = false, frameNo = 0;
+    var raf = 0, idle = true, lastT = 0, destroyed = false, frameNo = 0;
 
     var scroller = window;
     var lastPos = scrollPosOf(window);
@@ -329,14 +328,10 @@ const Meridian = (function () {
         base: parseFloat(cs.opacity) || 1,
         moveT: supportsComposite,      // additive transform available
         moveI: !supportsComposite && supportsIndividual && (!cs.translate || cs.translate === 'none') && (!cs.scale || cs.scale === 'none'),
-        // filters on top of backdrop blur (glass panels) force a full re-raster every frame
-        canFilter: cs.filter === 'none' && (!cs.backdropFilter || cs.backdropFilter === 'none') &&
-          !el.querySelector('.glass-panel, .frost, [class*="backdrop-blur"]'),
-        canClip: supportsClip && cs.clipPath === 'none',
         revealed: !o.reveal, rStart: -1,
         y: 0, vy: 0, ty: 0,
-        key: '', okey: '', ikey: '', fkey: '|',
-        main: null, op: null, fx: null, innerAnim: null,
+        key: '', okey: '', ikey: '',
+        main: null, op: null, innerAnim: null,
         chars: null, seed: Math.random() * 6.28
       };
       a.pal = PALS[(toneCounter++) % 3];
@@ -358,8 +353,11 @@ const Meridian = (function () {
       atoms.push(a);
 
       if (o.reveal) {
+        // Never hide what is already readable: anything above the viewport or
+        // intersecting it is registered as revealed (init, rescans, late data).
+        // Only content still below the screen waits for its reveal.
         var r = el.getBoundingClientRect();
-        if (instant || r.bottom < 0) a.revealed = true;
+        if (instant || r.top < window.innerHeight) a.revealed = true;
         else {
           if (a.kind === 'cipher') splitChars(a);
           applyState(a, 0, 0, 0, 1, 0, 0);
@@ -372,9 +370,8 @@ const Meridian = (function () {
     function unregister(a) {
       if (a.main) a.main.cancel();
       if (a.op) a.op.cancel();
-      if (a.fx) a.fx.cancel();
       if (a.innerAnim) a.innerAnim.cancel();
-      a.main = a.op = a.fx = a.innerAnim = null;
+      a.main = a.op = a.innerAnim = null;
       if (a.chars) unsplit(a);
       a.el.removeAttribute('data-mrd-live');
       io && io.unobserve(a.el);
@@ -417,24 +414,17 @@ const Meridian = (function () {
     //   dop: edge fade factor, t: time, tall: 0..1 (1 = small element)
     function applyState(a, p, silkY, d, dop, t, tall) {
       var kind = a.kind, e = expoOut(p);
-      var ty = 0, sc = 1, sx = 1, op = 1, filter = '', clip = '';
+      var ty = 0, sc = 1, sx = 1, op = 1;
 
       if (p < 1) {
         var s = scanOf(a, p);
         if (kind === 'text' || kind === 'card' || kind === 'media') {
           ty = (1 - e) * (kind === 'card' ? 26 : 16);
-          if (a.canClip) {
-            if (s < 0.999) clip = 'inset(0px 0px ' + r2((1 - s) * 100) + '% 0px)';
-          } else op = s;
+          // the element fades in with the beam (opacity only: no clip-path, no filters);
+          // the stripes themselves are drawn on the HUD canvas
+          op = s;
           // hologram flicker while the beam is in the first quarter
           if (s > 0 && s < 0.22 && t) op *= FLICKER[((t - a.rStart) / 38 | 0) % FLICKER.length];
-          if (kind === 'media' && a.canFilter) {
-            var dev = sineInOut((p - 0.35) / 0.65);
-            if (dev < 0.999) {
-              filter = 'saturate(' + r3(mix(0.05, 1, dev)) + ') brightness(' + r3(mix(1.7, 1, dev)) +
-                ') hue-rotate(' + r2((1 - dev) * -28) + 'deg) contrast(' + r3(mix(1.25, 1, dev)) + ')';
-            }
-          }
           if (kind === 'card') sc = mix(0.97, 1, e);
         } else if (kind === 'line') {
           sx = expoOut(p * 0.95);
@@ -442,16 +432,6 @@ const Meridian = (function () {
           ty = (1 - e) * 10;
         } else if (kind === 'fade') {
           op = p;
-        }
-      }
-
-      // velocity chroma: the element splits into red/blue along the direction of travel
-      if (o.chroma > 0 && a.canFilter && !a.pinned && tall > 0.3) {
-        var off = clamp(vel * 0.0019 * o.chroma, -6, 6) * tall;
-        if (Math.abs(off) > 0.35) {
-          var al = clamp(Math.abs(off) / 6, 0, 1) * 0.55;
-          filter += (filter ? ' ' : '') + 'drop-shadow(0px ' + r2(off) + 'px 0px ' + rgba(a.pal.b, al) + ')' +
-            (kind === 'media' ? '' : ' drop-shadow(0px ' + r2(-off * 0.8) + 'px 0px ' + rgba(a.pal.a, al) + ')');
         }
       }
 
@@ -479,17 +459,6 @@ const Meridian = (function () {
         else a.main.effect.setKeyframes([frame, frame]);
       }
       a.ty = frame ? ty : 0;
-
-      // filter + clip live in their own (replacing) animation; only used where the page has none
-      var fkey = filter + '|' + clip;
-      if (fkey !== a.fkey && (a.fx || fkey !== '|')) {
-        a.fkey = fkey;
-        var ff = {};
-        if (filter) ff.filter = filter;
-        if (clip) ff.clipPath = clip;
-        if (!a.fx) a.fx = paused(a.el, ff, 'replace');
-        else a.fx.effect.setKeyframes([ff, ff]);
-      }
 
       // opacity is additive so the page's own opacity changes still work
       var ov = supportsComposite ? r3((op - 1) * a.base) : r3(op * a.base);
@@ -548,7 +517,8 @@ const Meridian = (function () {
       el.setAttribute('data-mrd-split', '');
       el.style.setProperty('--mrd-g', rgba(a.pal.a, 1));
       el.style.setProperty('--mrd-gs', rgba(a.pal.a, 0.55));
-      a.msPerChar = clamp(1500 / chars.length, 16, 48);
+      // about 130-190 ms per heading, so it is legible almost as soon as it arrives
+      a.msPerChar = clamp(160 / chars.length, 3, 10);
     }
 
     function unsplit(a) {
@@ -563,13 +533,13 @@ const Meridian = (function () {
       a.chars = a.words = null;
     }
 
-    var WINDOW = 6;
+    var WINDOW = 3, SHUFFLE_MS = 60;
     function stepCipher(a, t) {
       if (!a.chars) return true;
       var n = a.chars.length;
       var front = (t - a.rStart) / a.msPerChar;
-      var shuffle = ((t / 55) | 0) !== a.lastShuffle;
-      a.lastShuffle = (t / 55) | 0;
+      var shuffle = ((t / SHUFFLE_MS) | 0) !== a.lastShuffle;
+      a.lastShuffle = (t / SHUFFLE_MS) | 0;
       for (var i = 0; i < n; i++) {
         var c = a.chars[i];
         var want = i < front - WINDOW ? 2 : i < front ? 1 : 0;
@@ -724,7 +694,9 @@ const Meridian = (function () {
         if (s !== window && s.getBoundingClientRect().height < window.innerHeight * 0.5) return;
         scroller = s;
         lastPos = scrollPosOf(s);
+        cacheObstacles();                               // cached positions are relative to the scroller
       }
+      armWatchdog();
       kick();
     }
 
@@ -782,13 +754,49 @@ const Meridian = (function () {
       ctx.stroke();
     }
 
-    function drawArrival(a, r, p, t) {
+    // ── room around a box: the HUD never draws on legible neighbours ──
+    // Graphics drawn outside an element (brackets, reticle ticks, beam ends) are
+    // skipped when they would land on another legible element: a revealed atom
+    // (fresh rects from the frame) or a control / label / link that Meridian
+    // leaves alone (rects cached in page coordinates at init, rescan, resize and
+    // load, so the frame adds no layout reads).
+    var OBSTACLES = 'button,input,select,textarea,label,a[href],[role=combobox],[role=tab]';
+    var obstacles = [];
+    function cacheObstacles() {
+      obstacles = [];
+      if (!hctx) return;
+      var pos = scrollPosOf(scroller), found = root.querySelectorAll(OBSTACLES);
+      for (var i = 0; i < found.length && obstacles.length < 600; i++) {
+        var r = found[i].getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        obstacles.push({ el: found[i], l: r.left, r: r.right, t: r.top + pos, b: r.bottom + pos });
+      }
+    }
+    function related(a, b) { return a === b || a.contains(b) || b.contains(a); }
+    function hitsLegible(self, x0, y0, x1, y1, list, rects, pos) {
+      var i, r;
+      for (i = 0; i < list.length; i++) {
+        var b = list[i];
+        if (b === self || !b.revealed) continue;
+        r = rects[i];
+        if (r.width === 0 && r.height === 0) continue;
+        if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top && !related(self.el, b.el)) return true;
+      }
+      for (i = 0; i < obstacles.length; i++) {
+        var ob = obstacles[i], top = ob.t - pos, bot = ob.b - pos;
+        if (x0 < ob.r && x1 > ob.l && y0 < bot && y1 > top && !related(self.el, ob.el)) return true;
+      }
+      return false;
+    }
+
+    function drawArrival(a, r, p, t, list, rects, pos) {
       var ctx = hctx, pal = a.pal;
       var x = r.left, y = r.top, w = r.width, h = r.height;
       if (y > VH || y + h < 0) return;
       var kind = a.kind;
 
       if (kind === 'line') {
+        if (hitsLegible(a, x - 3, y + h / 2 - 2, x + w + 3, y + h / 2 + 2, list, rects, pos)) return;
         var cx = x + w / 2, half = (w / 2), glow = 1 - smoothstep(0.7, 1, p);
         ctx.fillStyle = rgba(pal.a, 0.9 * glow);
         ctx.fillRect(cx - half - 2, y + h / 2 - 1.5, 3, 3);
@@ -803,7 +811,10 @@ const Meridian = (function () {
       if (alpha <= 0.01) return;
       var inflate = 4 + (1 - lockIn) * 22;
       var len = clamp(Math.min(w, h) * 0.14, 6, 18);
-      brackets(ctx, x - inflate, y - inflate, w + inflate * 2, h + inflate * 2, len, rgba(pal.a, 0.85 * alpha));
+      // brackets only where there is room: none if they would land on a legible neighbour
+      if (!hitsLegible(a, x - inflate - 1, y - inflate - 1, x + w + inflate + 1, y + h + inflate + 1, list, rects, pos)) {
+        brackets(ctx, x - inflate, y - inflate, w + inflate * 2, h + inflate * 2, len, rgba(pal.a, 0.85 * alpha));
+      }
 
       if (kind === 'cipher') return;
 
@@ -824,52 +835,48 @@ const Meridian = (function () {
         ctx.fillStyle = rgba(pal.b, 0.55 * alpha);
         ctx.fillRect(x, by + 1.5, w, 1);
         ctx.fillStyle = rgba(pal.a, 0.95 * alpha);
-        ctx.fillRect(x - 10, by - 0.5, w + 20, 1);
-        ctx.fillRect(x - 13, by - 1.5, 3, 3);
-        ctx.fillRect(x + w + 10, by - 1.5, 3, 3);
-        if ((kind === 'media' || kind === 'card') && w > 140 && h > 80) {
-          ctx.font = MONO;
-          ctx.textAlign = 'right';
-          ctx.fillStyle = rgba(pal.a, 0.9 * alpha);
-          ctx.fillText(String(Math.round(s * 100)).padStart(3, '0'), x + w - 6, by - 6);
+        if (hitsLegible(a, x - 14, by - 2, x + w + 14, by + 2, list, rects, pos)) {
+          ctx.fillRect(x, by - 0.5, w, 1);              // no room at the sides: the beam stays in its own box
+        } else {
+          ctx.fillRect(x - 10, by - 0.5, w + 20, 1);
+          ctx.fillRect(x - 13, by - 1.5, 3, 3);
+          ctx.fillRect(x + w + 10, by - 1.5, 3, 3);
         }
+        // no 000-100 counter: it sat on the text the beam had already revealed (spec 023 step 2)
       }
     }
 
     // autofocus reticle
-    var ret = { x: 0, y: 0, w: 0, h: 0, alpha: 0, target: null, lockT: 0, pal: PALS[0], label: '' };
-    function labelFor(a, r) {
-      var tag = a.el.tagName.toUpperCase();
-      if (a.kind === 'media') {
-        var m = /^(IMG|VIDEO|CANVAS|IFRAME)$/.test(tag) ? a.el : a.el.querySelector('img,video,canvas,iframe');
-        var nm = m ? m.tagName.toUpperCase() : tag;
-        var nw = m && (m.naturalWidth || m.videoWidth || m.width) || Math.round(r.width);
-        var nh = m && (m.naturalHeight || m.videoHeight || m.height) || Math.round(r.height);
-        return nm + '  ' + nw + '×' + nh;
-      }
-      if (a.kind === 'cipher') return tag + '  ' + (a.el.textContent || '').trim().split(/\s+/).length + ' WORDS';
-      return tag + '  ' + Math.round(r.width) + '×' + Math.round(r.height);
-    }
+    // Brackets and side ticks only, drawn outside the target's box. There is no
+    // tag/size label ("DIV 343×248"): it named internal HTML and sat on the
+    // content above (spec 023 step 2).
+    // It only locks onto a target with room around it, so the frame never lands on a neighbour.
+    var ret = { x: 0, y: 0, w: 0, h: 0, alpha: 0, target: null, last: null, lockT: 0, pal: PALS[0] };
+    var RET_PAD = 9, RET_TICK = 4;
 
-    function updateReticle(list, rects, dt, t) {
+    function updateReticle(list, rects, dt, t, pos) {
       if (!o.reticle || !hctx) return false;
       var calm = Math.abs(vel) < 120 && !glide.active;
       var best = null, bestR = null, bestD = 1e9;
       if (calm) {
+        var m = RET_PAD + RET_TICK + 1;
         for (var i = 0; i < list.length; i++) {
           var a = list[i];
           if (!a.revealed || !(a.kind === 'media' || a.kind === 'card' || a.kind === 'cipher')) continue;
           var r = rects[i];
           if (r.height > VH * 0.75 || r.width < 40 || r.top < 0 || r.bottom > VH) continue;
           var dd = Math.abs((r.top + r.bottom) / 2 - VH / 2);
-          if (dd < VH * 0.3 && dd < bestD) { best = a; bestR = r; bestD = dd; }
+          if (dd < VH * 0.3 && dd < bestD &&
+              !hitsLegible(a, r.left - m, r.top - RET_PAD - 1, r.right + m, r.bottom + RET_PAD + 1, list, rects, pos)) {
+            best = a; bestR = r; bestD = dd;
+          }
         }
       }
       if (best !== ret.target) {
         if (best) {
+          ret.last = best;
           ret.lockT = t;
           ret.pal = best.pal;
-          ret.label = labelFor(best, bestR);
           if (ret.alpha < 0.05) { ret.x = bestR.left - 30; ret.y = bestR.top - 30; ret.w = bestR.width + 60; ret.h = bestR.height + 60; }
         }
         ret.target = best;
@@ -878,13 +885,15 @@ const Meridian = (function () {
       var want = ret.target && (t - ret.lockT) < showFor ? 1 : 0;
       ret.alpha += (want - ret.alpha) * (1 - Math.exp(-dt * (want ? 9 : 5)));
       if (ret.target && bestR) {
-        var kk = 1 - Math.exp(-dt * 13), pad = 9;
+        var kk = 1 - Math.exp(-dt * 13), pad = RET_PAD;
         ret.x += (bestR.left - pad - ret.x) * kk;
         ret.y += (bestR.top - pad - ret.y) * kk;
         ret.w += (bestR.width + pad * 2 - ret.w) * kk;
         ret.h += (bestR.height + pad * 2 - ret.h) * kk;
       }
-      if (ret.alpha > 0.01) {
+      // while it slides between targets or fades out, skip any frame whose box would land on a neighbour
+      var clear = !ret.last || !hitsLegible(ret.last, ret.x - RET_TICK - 1, ret.y - 1, ret.x + ret.w + RET_TICK + 1, ret.y + ret.h + 1, list, rects, pos);
+      if (ret.alpha > 0.01 && clear) {
         var ctx = hctx, pal = ret.pal;
         var since = t - ret.lockT;
         var blink = since < 420 ? (((since / 70) | 0) % 2 ? 0.35 : 1) : 1;
@@ -895,13 +904,6 @@ const Meridian = (function () {
         ctx.fillStyle = rgba(pal.a, 0.7 * al);
         ctx.fillRect(Math.round(ret.x - 4), Math.round(ret.y + ret.h / 2), 7, 1);
         ctx.fillRect(Math.round(ret.x + ret.w - 3), Math.round(ret.y + ret.h / 2), 7, 1);
-        // label, typed out
-        ctx.font = MONO;
-        ctx.textAlign = 'left';
-        var chars = Math.min(ret.label.length, Math.floor(Math.max(0, since - 120) / 22));
-        var txt = ret.label.slice(0, chars) + (chars < ret.label.length ? '_' : '');
-        ctx.fillStyle = rgba(pal.a, 0.95 * al);
-        ctx.fillText(txt, Math.round(ret.x), Math.round(ret.y - 7));
         hudDirty = true;
       }
       return ret.alpha > 0.01 || want === 1;
@@ -989,21 +991,24 @@ const Meridian = (function () {
     }
 
     // ── adaptive quality: shed the costliest effects on devices that can't keep up ──
-    var slowFrames = 0, quality = 3;
+    var slowFrames = 0, quality = 2;   // 2: shed streaks, 1: shed warp (chroma no longer exists)
     function adaptQuality(dt, moving) {
       if (!moving || quality === 0 || doc.visibilityState !== 'visible' || Math.abs(vel) < 200) return;
       if (dt > 0.026) slowFrames++;
       else slowFrames = Math.max(0, slowFrames - 0.5);
       if (slowFrames > 24) {
         slowFrames = 0;
-        if (quality === 3) o.chroma = 0;
-        else if (quality === 2) o.streaks = false;
+        if (quality === 2) o.streaks = false;
         else if (quality === 1) o.warp = 0;
         quality--;
       }
     }
 
     // ── the frame loop ──────────────────────────────────
+
+    // reveal timings (ms): short enough that text is legible as it arrives
+    var DURATION = { text: 200, cipher: 200, card: 240, line: 200, media: 260, fade: 700 };
+    var STAGGER_STEP = 25, STAGGER_CAP = 75;
 
     var STIFF = 150, DAMP = 2 * Math.sqrt(150) * 0.62;
     var WSTIFF = 70, WDAMP = 2 * Math.sqrt(70) * 0.55;
@@ -1076,18 +1081,17 @@ const Meridian = (function () {
             var dyy = p.r.top - q.r.top;
             return Math.abs(dyy) > 24 ? dyy : p.r.left - q.r.left;
           });
-          var step = (firstFrame ? 110 : 70) / (1 + speedF * 2), cap = firstFrame ? 1500 : 420 / (1 + speedF);
+          var step = STAGGER_STEP / (1 + speedF * 2), cap = STAGGER_CAP / (1 + speedF);
           var quick = 1 / (1 + speedF * 1.4);
           for (i = 0; i < arriving.length; i++) {
             var ar = arriving[i].a;
             ar.rStart = t + Math.min(i * step, cap);
-            ar.dur = (ar.kind === 'media' ? 1650 : ar.kind === 'card' ? 1300 : ar.kind === 'line' ? 1300 : ar.kind === 'fade' ? 700 : 1000) * quick;
+            ar.dur = (DURATION[ar.kind] || DURATION.text) * quick;
             if (ar.chars) ar.msPerChar *= quick;
           }
           busy = true;
         }
       }
-      firstFrame = false;
 
       if (hctx && hudDirty) { hctx.clearRect(0, 0, VW, VH); hudDirty = false; }
 
@@ -1114,7 +1118,7 @@ const Meridian = (function () {
             p = clamp((t - a.rStart) / (a.dur || 1000), 0, 1);
             if (p >= 1) a.revealed = true;
           }
-          if (hctx && o.hud && p > 0 && p < 1) { drawArrival(a, r, p, t); hudDirty = true; }
+          if (hctx && o.hud && p > 0 && p < 1) { drawArrival(a, r, p, t, list, rects, pos); hudDirty = true; }
         }
 
         var target = 0;
@@ -1136,7 +1140,7 @@ const Meridian = (function () {
       }
 
       // 6. overlay graphics
-      if (updateReticle(list, rects, dt, t)) busy = true;
+      if (updateReticle(list, rects, dt, t, pos)) busy = true;
       if (updateRuler(dt, t, pos, max)) busy = true;
       if (updateStreaks(dt, rects)) busy = true;
       adaptQuality(dt, busy);
@@ -1152,6 +1156,7 @@ const Meridian = (function () {
       atoms.forEach(function (a) { a.size = null; a.innerH = 0; });
       sizeCanvases();
       seedStars();
+      cacheObstacles();
       kick();
     }
 
@@ -1174,8 +1179,50 @@ const Meridian = (function () {
         if (!atoms[i].el.isConnected) { unregister(atoms[i]); atoms.splice(i, 1); }
       }
       scan().forEach(function (spec) { register(spec, false); });
+      cacheObstacles();
+      armWatchdog();
       kick();
     }
+
+    // ── watchdog ────────────────────────────────────────
+    // Reveals advance only inside requestAnimationFrame, which stops in hidden
+    // tabs and background panes. Timers keep running there (slowly), so a
+    // timer forces anything still hidden on screen to its final state.
+
+    var WATCHDOG_MS = 500, watchTimer = 0;
+    function armWatchdog() {
+      if (destroyed || !o.reveal || watchTimer) return;
+      watchTimer = setTimeout(watchdog, WATCHDOG_MS);
+    }
+    function revealEnd(a) {
+      if (a.rStart < 0) return -1;
+      if (a.chars) return a.rStart + a.msPerChar * (a.chars.length + WINDOW);
+      return a.rStart + (a.dur || DURATION.text);
+    }
+    function finishReveal(a) {
+      a.revealed = true;
+      if (a.chars) unsplit(a);
+      a.y = 0; a.vy = 0;
+      applyState(a, 1, 0, 0, 1, 0, 0);
+    }
+    function watchdog() {
+      watchTimer = 0;
+      if (destroyed) return;
+      var vh = window.innerHeight, tn = now(), again = false;
+      for (var i = 0; i < atoms.length; i++) {
+        var a = atoms[i];
+        if (a.revealed) continue;
+        var r = a.el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (r.top >= vh) continue;                    // still below the screen: its reveal can wait
+        var end = revealEnd(a);
+        // a reveal that frames are still playing gets a little longer; one that never started is forced
+        if (end >= 0 && tn < end + 120) { again = true; continue; }
+        finishReveal(a);
+      }
+      if (again) armWatchdog();
+    }
+
     if ('MutationObserver' in window) {
       mo = new MutationObserver(function (records) {
         var soon = false, any = false;
@@ -1218,13 +1265,15 @@ const Meridian = (function () {
     listen(doc, 'click', onClick, false);
     listen(doc, 'scroll', onScroll, { passive: true, capture: true });
     listen(window, 'resize', onResize, { passive: true });
-    listen(window, 'load', function () { atoms.forEach(function (a) { a.size = null; a.innerH = 0; }); kick(); }, false);
+    listen(window, 'load', function () { atoms.forEach(function (a) { a.size = null; a.innerH = 0; }); cacheObstacles(); kick(); }, false);
     if (reducedQuery && reducedQuery.addEventListener) {
       listen(reducedQuery, 'change', function () { api.destroy(); Meridian.init(userOpts); }, false);
     }
 
     html.classList.remove('mrd-boot');
     html.classList.add('mrd-on');
+    cacheObstacles();
+    armWatchdog();
     kick();
 
     var api = {
@@ -1243,6 +1292,7 @@ const Meridian = (function () {
         destroyed = true;
         if (raf) cancelAnimationFrame(raf);
         if (rescanTimer) clearTimeout(rescanTimer);
+        if (watchTimer) clearTimeout(watchTimer);
         if (mo) mo.disconnect();
         if (io) io.disconnect();
         atoms.forEach(unregister);

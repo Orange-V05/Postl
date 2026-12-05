@@ -81,6 +81,22 @@ What the baseline says:
 - The canvas draws on settled text at 620, 1024 and 1280 (the arrival counter and the reticle label, Step 2). The ruler itself is off (`ruler: false`).
 - Found during the baseline, fixed separately (not a Meridian change): the hero Idea card's `-translate-x-1/2` was cancelled by Framer Motion's inline `transform`, so at 375 px the page was 455 px wide and scrolled sideways (the menu button was off screen). The numbers above for 375 were taken after the fix.
 
+**Steps 1–2 measured (coordinator, 2026-12-05): kept.** The pane's page stayed hidden (the app window was not in view), so before and after were both measured in headless Electron with `cypress/probe/meridian-probe.cy.ts`. Same machine, only `meridian.js` swapped. 1440 px runs were invalid both times (rAF below 50 Hz headless at that size), and one run is shown per cell.
+
+| Page, width | Frame median / p95 (ms), before → after | Arrival-to-legible p95 (ms), before → after | Headings split at 300 ms | Canvas px on text, before → after |
+|---|---|---|---|---|
+| Landing 1280 | 17.8 / 35.8 → 17.3 / 18.3 | 1174 → 312 | 3 → 1 | 0 → 0 |
+| Landing 375 | 17.8 / 18.2 → 17.4 / 18.2 | 4617 → 108 | 3 → 0 | 0 → 0 |
+| Landing 620 | 17.5 / 18.2 → 17.4 / 18.3 | 768 → 117 | 3 → 0 | 37 → 0 |
+| Landing 1024 | 17.3 / 18.2 → 17.3 / 18.2 | 1155 → 128 | 3 → 0 | 13 → 0 |
+| Studio 1280 | 17.3 / 18.1 → 17.6 / 18.2 | 1581 → 1379 (median 151 → 31) | 0 → 0 | 0 → 0 |
+| Studio 375 | 18.1 / 18.2 → 17.5 / 18.0 | 1542 → 1091 (median 101 → 13) | 0 → 0 | 101 → 0 |
+| Library 375 | 17.4 / 18.1 → 17.6 / 18.2 | 2583 → 2591 (median 2064 → 32) | 0 → 0 | 0 → 0 |
+
+Long tasks: 0 everywhere, before and after. What the probe still counts as "not legible" on Studio and Library is not Meridian's doing: the Generate button is disabled at opacity 0.5 while the prompt is empty, the model descriptions are faint by design, and Library's edit/delete icons only show on hover (spec 016). The tab-switch and route-change "hidden" times did not change (2.7 s and 1.9 s). They come from Framer Motion entrance animations (`initial={{ opacity: 0, y: 20 }}` in `GeneratePost`, `PostHistory`, `RepurposeStudio`, and the landing hero), which also hold panels blank in a hidden pane. That is outside this spec's files; it is a follow-up for spec 014.
+
+Look kept: while scrolling Landing at 1280, the canvas draws in 87 of 250 samples (112 before), with about a third of the pixels (no counters or labels). Brackets show around single cards (QA: landing demo card, AI Engine, Brief detail). In tight grids, brackets that would land on a neighbour are skipped (Step 2.3). qa-user passed must-not-break at 1280. The 375 checks were done headless because the pane's servers stopped during a pause.
+
 ### Step 1: readable on arrival (reveals, decode, stripes)
 1. **Never hide what is already on screen.** At init, and at every rescan, an element that intersects the viewport is registered as revealed (`register(spec, true)`). Only content below the viewport is hidden and waits for its reveal. As a result, tab switches, data loads and the 300 ms start delay no longer blank panels. The reveal plays for content you scroll to, which is where the look lives.
 2. **A watchdog that does not depend on rAF.** On every scroll event and rescan, a `setTimeout` (500 ms) forces any still-hidden element whose box is inside the viewport to its final state. Timers run, slowly, in hidden tabs, so screenshots of a background pane never show blank panels.

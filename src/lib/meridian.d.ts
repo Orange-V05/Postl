@@ -8,6 +8,7 @@ export interface MeridianOptions {
   threshold?: number;
   silk?: number;
   warp?: number;
+  /** Kept for compatibility; no longer has any effect (no filters are animated). Defaults to 0. */
   chroma?: number;
   depth?: number;
   hud?: boolean;
