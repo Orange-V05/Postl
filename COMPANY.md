@@ -17,7 +17,7 @@ One identity for light and dark (decided 2026-12-04; replaces the earlier "don't
 - One vivid signature accent, used only for Voice Match and primary actions.
 - An expressive display typeface for headlines; Geist stays for the UI.
 - The Voice Match score dial is the signature visual element, wherever a voice score appears.
-- Meridian keeps smooth scrolling only if it never delays content. No scramble/decode text, streaks, HUD or reticle effects. Content is readable the moment it scrolls into view.
+- Meridian stays, with its look (decided 2026-12-05; replaces "remove its effects"): no replacement and no new scroll library. It is improved in place: smoother, less floaty scrolling from its own options; only transform and opacity animated; reveals that finish fast enough that text is readable as soon as it enters the screen (decode and stripe effects kept, shorter and lighter); its readout never overlaps panels at narrow widths; prefers-reduced-motion respected. Every change is compared before and after in the browser on desktop and mobile, and reverted if it gets worse.
 - The designer proposes two directions as screenshots in `STATUS.md`; the human picks one before the engineer builds it.
 
 ## The technology: the voice engine
@@ -115,6 +115,7 @@ Big new features ship off by default and are turned on only after qa-user and re
 | 2026-12-03 | Remove the "Engagement" ring and "Momentum %" from the result view (M0). | They imply a prediction of engagement that POSTL cannot make; CLAUDE.md forbids it. |
 | 2026-12-03 | Automated QA never signs up or signs in; it uses the human's open session. | Creating accounts and entering passwords on a real identity provider is the human's call. A local Auth emulator is the planned way to test sign-up. |
 | 2026-12-03 | Push only at milestones, with one human-approved summary. | A push to `main` is a production deploy. |
+| 2026-12-05 | Keep the Meridian scroll engine and its look; tune it in place (smoothness, wheelMultiplier, transform/opacity only, faster and lighter reveals, readout fixed at narrow widths, reduced motion), with before/after browser comparisons and a revert if anything gets worse. | The human's direction; it replaces the earlier plan to remove Meridian's effects in M3. |
 | 2026-12-04 | Voice first: "Brand" becomes "Your Voice", onboarding starts from three posts, Campaigns move behind a flag. A new visual identity replaces the "don't retheme" rule; the human picks between two designer directions. Landing page leads with voice. New later roadmap (accounts and posting, weekly plan, idea inbox, voice growth, performance learning, browser extension), not being built yet. M2 is now Voice first, M3 the identity, M4 the landing page; Voice Check, critic loop, edit learning and .timbre move to M5–M8. | The human's new direction. |
 | 2026-12-04 | New M1 "Safe" and M2 "First run" ahead of the Voice Check page and the critic loop (now M3–M6). | The human asked for security and a first-run experience next; production is live, so security goes first. |
 | 2026-12-04 | The main session pushes at milestone ends without asking, once gate and QA pass. Flags are switched on in code after QA and review. | The human delegated pushes; switching flags in code avoids needing their Render or Vercel accounts. |
