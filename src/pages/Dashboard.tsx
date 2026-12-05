@@ -34,7 +34,8 @@ const platformLabels: Record<string, string> = {
 };
 
 /* ─── Analytics ─────────────────────────────────────────────────────────────── */
-const AnalyticsPanel: React.FC = () => {
+// The counts live in this browser's storage (useStore), not in the account, so the panel says "on this device".
+export const AnalyticsPanel: React.FC<{ onOpenTab?: (tabId: TabId) => void }> = ({ onOpenTab }) => {
   const { usageStats } = useStore();
   const topPlatform = Object.entries(usageStats.platformCounts).sort((a, b) => b[1] - a[1])[0];
   const topTone = Object.entries(usageStats.toneCounts).sort((a, b) => b[1] - a[1])[0];
@@ -43,10 +44,19 @@ const AnalyticsPanel: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--hairline-strong)] px-6 py-20 text-center">
         <BarChart3 size={20} strokeWidth={1.75} className="text-[var(--faint-color)]" />
-        <h4 className="mt-4 text-[15px] font-medium text-[var(--text-color)]">Nothing to show yet</h4>
+        <h4 className="mt-4 text-[15px] font-medium text-[var(--text-color)]">Nothing counted on this device yet.</h4>
         <p className="mt-2 max-w-xs text-sm leading-relaxed text-[var(--muted-color)]">
-          Once you generate a few posts, you'll see which platforms and tones you use most.
+          Generate a few drafts here and you'll see which platforms and tones you use most.
         </p>
+        {onOpenTab && (
+          <button
+            type="button"
+            onClick={() => onOpenTab("generate")}
+            className="mt-6 flex items-center gap-2 rounded-xl bg-accent px-6 py-3 text-xs font-medium text-on-accent"
+          >
+            Go to Studio
+          </button>
+        )}
       </div>
     );
   }
@@ -76,6 +86,7 @@ const AnalyticsPanel: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <h4 className="text-sm font-medium text-[var(--text-color)]">On this device</h4>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--hairline)] lg:grid-cols-4">
         {stats.map((s, si) => (
           <div key={s.label} className="relative bg-[var(--surface-solid)] p-5"><span aria-hidden="true" className="absolute inset-x-0 top-0 h-1" style={{ background: `var(--c${(si % 3) + 1})` }} />
@@ -120,13 +131,18 @@ const AnalyticsPanel: React.FC = () => {
 };
 
 // The studio is not here: it is rendered once below and only hidden, so its draft survives a tab switch.
-const panels: Record<Exclude<TabId, "generate">, React.ReactNode> = {
-  history: <PostHistory />,
-  repurpose: <RepurposeStudio />,
-  brand: <BrandVoiceForm />,
-  campaign: <CampaignForm />,
-  analytics: <AnalyticsPanel />,
+// `openTab` lets empty states switch tabs without a reload (spec 015).
+const renderPanel = (tab: Exclude<TabId, "generate">, openTab: (tabId: TabId) => void): React.ReactNode => {
+  switch (tab) {
+    case "history": return <PostHistory onOpenTab={openTab} />;
+    case "repurpose": return <RepurposeStudio />;
+    case "brand": return <BrandVoiceForm />;
+    case "campaign": return <CampaignForm />;
+    case "analytics": return <AnalyticsPanel onOpenTab={openTab} />;
+  }
 };
+
+const isTabId = (id: string): id is TabId => tabs.some((t) => t.id === id);
 
 /* ─── Dashboard ─────────────────────────────────────────────────────────────── */
 const Dashboard: React.FC = () => {
@@ -137,6 +153,9 @@ const Dashboard: React.FC = () => {
   // Spec 022: the Campaign tab is shown only with the `campaigns` flag on (its code and data are kept).
   const visibleTabs = tabs.filter((t) => t.id !== "campaign" || flags.campaigns);
   const active = visibleTabs.find((t) => t.id === activeTab) || visibleTabs[0];
+  const openTab = (tabId: string) => {
+    if (isTabId(tabId) && visibleTabs.some((t) => t.id === tabId)) setActiveTab(tabId);
+  };
 
   return (
     <div className="page-container min-h-screen">
@@ -196,7 +215,7 @@ const Dashboard: React.FC = () => {
         <main className="flex-grow">
           {/* Always mounted; `hidden` is display: none, so it adds no height while another tab is open. */}
           <div hidden={activeTab !== "generate"} data-testid="studio-panel">
-            <GeneratePost active={activeTab === "generate"} />
+            <GeneratePost active={activeTab === "generate"} onOpenTab={openTab} />
           </div>
           {/* `custom` is the tab being opened: going back to the studio, the old panel leaves at once
               instead of fading out underneath the studio. */}
@@ -213,7 +232,7 @@ const Dashboard: React.FC = () => {
                 exit={reduce ? undefined : "exit"}
                 transition={{ duration: 0.2, ease }}
               >
-                {panels[activeTab]}
+                {renderPanel(activeTab, openTab)}
               </motion.div>
             )}
           </AnimatePresence>

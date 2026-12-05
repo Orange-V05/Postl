@@ -4,7 +4,8 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { repurposeContent, describeApiError, RepurposeAsset } from '../api/client';
+import { repurposeContent, explainApiError, ApiClientError, RepurposeAsset, type ApiErrorAction } from '../api/client';
+import ErrorNotice from './ErrorNotice';
 import { PLATFORM_FIT_EXPLANATION, platformFitLabel, platformFitTone, type PlatformFitTone } from '../lib/platformFit';
 import PlatformFitBadge from './PlatformFitBadge';
 import {
@@ -17,6 +18,7 @@ import {
 export const SOURCE_MAX_CHARS = 8000;
 // The server accepts 1 to 5 outputs per request.
 const MAX_OUTPUTS = 5;
+export const REPURPOSE_EMPTY_TEXT = 'Paste at least 20 words, pick where it should go, and POSTL rewrites it for each.';
 
 // Values must stay in SOURCE_TYPES in backend/src/validation/repurpose.schema.js.
 const sourceTypes = [
@@ -199,7 +201,8 @@ const RepurposeStudio: React.FC = () => {
   const [tone, setTone] = useState<string>(prefs?.tone || 'professional');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<RepurposeAsset[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  // Spec 015: the message and the next step (e.g. "Try again" after a wait).
+  const [error, setError] = useState<{ message: string; action: ApiErrorAction } | null>(null);
   const [genTimer, setGenTimer] = useState(0);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -243,7 +246,9 @@ const RepurposeStudio: React.FC = () => {
       // A full quota now arrives as HTTP 429 and lands in the catch below.
       setResults(data.assets);
       if (data.failed?.length) {
-        setError(`${data.failed.length} of ${data.failed.length + data.assets.length} outputs were skipped. ${data.failed[0].message}`);
+        // The reason is mapped from its code, never the server's or provider's own text.
+        const reason = explainApiError(new ApiClientError(503, { code: data.failed[0].code, message: '' }));
+        setError({ message: `${data.failed.length} of ${data.failed.length + data.assets.length} outputs were skipped. ${reason.message}`, action: { type: 'none' } });
       }
       data.assets.forEach((asset) => {
         const [assetPlatform] = asset.output.split('-');
@@ -251,7 +256,7 @@ const RepurposeStudio: React.FC = () => {
       });
     } catch (err: any) {
       if (import.meta.env.DEV) console.error('[Repurpose Error]', err);
-      setError(describeApiError(err));
+      setError(explainApiError(err));
     } finally {
       setLoading(false);
       if (timerRef.current) clearInterval(timerRef.current);
@@ -459,10 +464,16 @@ const RepurposeStudio: React.FC = () => {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="flex items-center gap-3 p-4 rounded-2xl bg-danger/10 border border-danger/20 text-danger text-sm font-medium"
+            className="flex items-start gap-3 p-4 rounded-2xl bg-danger/10 border border-danger/20 text-danger text-sm font-medium"
           >
-            <FaExclamationTriangle className="flex-shrink-0" />
-            {error}
+            <FaExclamationTriangle className="mt-0.5 flex-shrink-0" />
+            {/* role="alert" (spec 015), so the error is announced. */}
+            <ErrorNotice
+              message={error.message}
+              action={error.action}
+              onRetry={() => { if (!loading) handleGenerate(); }}
+              className="min-w-0 flex-1"
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -520,18 +531,15 @@ const RepurposeStudio: React.FC = () => {
           animate={{ opacity: 1 }}
           className="flex flex-col items-center justify-center py-20 text-center"
         >
-          <motion.div
-            animate={{ rotate: [0, 360] }}
-            transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
-            className="w-16 h-16 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] flex items-center justify-center mb-6"
-          >
+          {/* Still, not spinning (spec 015): nothing is running yet. */}
+          <div className="w-16 h-16 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] flex items-center justify-center mb-6">
             <FaSyncAlt className="text-2xl text-accent" />
-          </motion.div>
+          </div>
           <h4 className="font-display text-[var(--text-color)] font-medium text-sm mb-3">
-            Ready to Transform
+            Nothing repurposed yet
           </h4>
           <p className="text-[var(--muted-color)] text-xs max-w-xs leading-relaxed">
-            Paste your source content, select target platforms, and click Repurpose to generate platform-optimized versions.
+            {REPURPOSE_EMPTY_TEXT}
           </p>
         </motion.div>
       )}

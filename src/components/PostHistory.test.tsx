@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import PostHistory from './PostHistory';
 import { AuthContext } from '../context/AuthContext';
 
@@ -81,6 +81,63 @@ describe('PostHistory Platform Fit badge', () => {
   it('never wraps the badge onto two lines', async () => {
     await renderHistory([post('one', 1, { platformFitScore: 93 })]);
     expect(screen.getByTestId('platform-fit-badge')).toHaveClass('whitespace-nowrap');
+  });
+});
+
+describe('PostHistory loading, failures and the empty state (spec 015)', () => {
+  const renderPlain = (onOpenTab?: (tab: 'generate') => void) => render(
+    <AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}>
+      <PostHistory onOpenTab={onOpenTab} />
+    </AuthContext.Provider>,
+  );
+
+  it('a failed read says it could not load, offers "Try again", and is not called empty', async () => {
+    const { getDocs } = await import('firebase/firestore');
+    store.posts = [post('back', 1)];
+    vi.mocked(getDocs).mockRejectedValueOnce(new Error('offline'));
+    renderPlain();
+    expect(await screen.findByText(/Couldn't load your drafts/)).toBeInTheDocument();
+    expect(screen.queryByText('No drafts yet')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/empty/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Content of back.')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load your drafts/)).not.toBeInTheDocument();
+  });
+
+  it('a rejected delete puts the card back and shows a notice', async () => {
+    const { deleteDoc } = await import('firebase/firestore');
+    vi.mocked(deleteDoc).mockRejectedValueOnce(new Error('permission-denied'));
+    await renderHistory([post('keep', 1)]);
+    fireEvent.click(screen.getByTitle('Delete'));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete that draft");
+    expect(screen.getByText('Content of keep.')).toBeInTheDocument();
+  });
+
+  it('a partly failed bulk delete restores only the drafts that were not deleted', async () => {
+    const { deleteDoc } = await import('firebase/firestore');
+    vi.mocked(deleteDoc).mockReset();
+    vi.mocked(deleteDoc).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+    await renderHistory([post('one', 2), post('two', 1)]);
+    fireEvent.click(screen.getByText('Select all'));
+    fireEvent.click(screen.getByText('Delete 2'));
+    fireEvent.click(screen.getByText('Delete'));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete that draft");
+    // The deleted card leaves with its exit animation.
+    await waitFor(() => expect(screen.queryByText('Content of one.')).not.toBeInTheDocument());
+    expect(screen.getByText('Content of two.')).toBeInTheDocument();
+    vi.mocked(deleteDoc).mockReset();
+    vi.mocked(deleteDoc).mockImplementation(async () => {});
+  });
+
+  it('with no posts: "No drafts yet", and "Go to Studio" opens the Studio tab', async () => {
+    store.posts = [];
+    const onOpenTab = vi.fn();
+    renderPlain(onOpenTab);
+    expect(await screen.findByText('No drafts yet')).toBeInTheDocument();
+    expect(screen.getByText('Every draft you generate in the Studio is saved here.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Studio' }));
+    expect(onOpenTab).toHaveBeenCalledWith('generate');
+    expect(document.body.textContent).not.toMatch(/brand|empty/i);
   });
 });
 

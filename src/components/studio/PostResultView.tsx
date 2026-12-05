@@ -1,7 +1,8 @@
 import React, { useState, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaCheck, FaRegCopy, FaMagic, FaRedo, FaClock, FaHashtag, FaLightbulb, FaLayerGroup, FaChevronLeft, FaChevronRight, FaDownload } from 'react-icons/fa';
-import type { CharLimit, VoiceMatch } from '../../api/client';
+import type { ApiErrorAction, CharLimit, VoiceMatch } from '../../api/client';
+import ErrorNotice from '../ErrorNotice';
 import VoiceMatchPanel from './VoiceMatchPanel';
 import { PLATFORM_FIT_EXPLANATION, platformFitLabel, platformFitTone, type PlatformFitTone } from '../../lib/platformFit';
 
@@ -57,6 +58,10 @@ interface PostResultViewProps {
   variantNotice?: string | null;
   /** Shown below the draft when asking for more variants failed (the draft stays), or in the empty state when Generate failed. */
   errorNotice?: string | null;
+  /** Spec 015: the next step the error notice offers (Try again, Sign in again, Choose a voice, a code to copy). */
+  errorAction?: ApiErrorAction | null;
+  onErrorRetry?: () => void;
+  onChooseVoice?: () => void;
 }
 
 const platformLabels: Record<string, string> = {
@@ -322,7 +327,8 @@ const renderFormattedContent = (text: string, category: string, fontSize: number
 const PostResultView: React.FC<PostResultViewProps> = ({
   result, variants: variantList, setId, category, platform, fontSize,
   copied, handleCopy, feedbackStatus, handleFeedback,
-  strategyBrief, onRegenerate, loading, elapsedMs, variantNotice, errorNotice
+  strategyBrief, onRegenerate, loading, elapsedMs, variantNotice, errorNotice,
+  errorAction, onErrorRetry, onChooseVoice
 }) => {
   const [activeVariant, setActiveVariant] = useState(0);
   // Go back to variant 1 whenever a new set arrives, even if its first text is unchanged. Done while
@@ -508,9 +514,13 @@ const PostResultView: React.FC<PostResultViewProps> = ({
             </div>
 
             {errorNotice && (
-              <p role="alert" className="mb-6 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
-                {errorNotice}
-              </p>
+              <ErrorNotice
+                message={errorNotice}
+                action={errorAction}
+                onRetry={onErrorRetry}
+                onChooseVoice={onChooseVoice}
+                className="mb-6 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]"
+              />
             )}
 
             {voiceMatch && !isTyping && <VoiceMatchPanel match={voiceMatch} />}
@@ -605,9 +615,13 @@ const PostResultView: React.FC<PostResultViewProps> = ({
         >
           {/* A failed Generate has no draft, so its error is shown here rather than as a draft. */}
           {errorNotice && (
-            <p role="alert" className="mb-6 max-w-[420px] rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
-              {errorNotice}
-            </p>
+            <ErrorNotice
+              message={errorNotice}
+              action={errorAction}
+              onRetry={onErrorRetry}
+              onChooseVoice={onChooseVoice}
+              className="mb-6 max-w-[420px] rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]"
+            />
           )}
           <div className="mb-6 grid h-12 w-12 place-items-center rounded-xl border border-[var(--hairline-strong)] bg-[var(--surface)]">
             <FaMagic className="text-base text-[var(--faint-color)]" />

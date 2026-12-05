@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect, useCallback } from 'react';
+import React, { useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   addDoc, collection, serverTimestamp,
   updateDoc, deleteDoc, doc
@@ -8,6 +8,7 @@ import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
 import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
 import { CAMPAIGN_LIMITS, CAMPAIGN_LIST_LIMITS, splitCommaList, describeListOverLimit } from '../lib/fieldLimits';
+import { focusIntoView } from '../lib/focusIntoView';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FaBullseye, FaPlus, FaEdit, FaTrash, FaSave, FaTimes,
@@ -71,6 +72,11 @@ function maxLengthFor(key: keyof Campaign, type?: string): number | undefined {
   return CAMPAIGN_LIMITS[key as keyof typeof CAMPAIGN_LIMITS];
 }
 
+// Spec 015: load and delete failures say so; the empty state says what a campaign is for.
+export const CAMPAIGNS_LOAD_FAILED = "Couldn't load your campaigns. Check your connection and try again.";
+const CAMPAIGN_DELETE_FAILED = "Couldn't delete that campaign. Check your connection and try again.";
+export const CAMPAIGN_EMPTY_TEXT = 'Group drafts around a goal, audience and offer.';
+
 export default function CampaignForm() {
   const auth = useContext(AuthContext);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -78,6 +84,17 @@ export default function CampaignForm() {
   const [form, setForm] = useState<Campaign>(empty);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // A failed delete, shown on the list; cleared by the next action.
+  const [listError, setListError] = useState<string | null>(null);
+  // "New" and "Plan a campaign" focus the Name field once the form mounts (spec 015).
+  const focusName = useRef(false);
+  const nameRef = (el: HTMLInputElement | null) => {
+    if (el && focusName.current) {
+      focusName.current = false;
+      focusIntoView(el);
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -91,8 +108,10 @@ export default function CampaignForm() {
     try {
       const result = await loadOwnedDocs<Campaign>(db, 'campaigns', auth.user.uid);
       setCampaigns(result);
+      setLoadFailed(false);
     } catch (err) {
       console.error('Failed to load campaigns:', err);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -104,11 +123,18 @@ export default function CampaignForm() {
     setForm(cur => ({ ...cur, [key]: value }));
 
   const startNew = () => {
+    focusName.current = true;
     setSelected(null);
     setForm(empty);
     setIsEditing(true);
     setStatus(null);
     setSavedNotice(null);
+    setListError(null);
+  };
+
+  const retryLoad = () => {
+    setLoading(true);
+    fetchCampaigns();
   };
 
   const startEdit = (campaign: Campaign) => {
@@ -205,6 +231,7 @@ export default function CampaignForm() {
   const handleDelete = async (id: string) => {
     if (!db) return;
     setSavedNotice(null);
+    setListError(null);
     setDeletingId(id);
     try {
       await withFirestoreTimeout(deleteDoc(doc(db, 'campaigns', id)));
@@ -212,6 +239,8 @@ export default function CampaignForm() {
       if (selected?.id === id) cancel();
     } catch (err) {
       console.error('Delete failed:', err);
+      // The card was never removed, so it is still in the list; say why it is.
+      setListError(CAMPAIGN_DELETE_FAILED);
     } finally {
       setDeletingId(null);
       setConfirmDelete(null);
@@ -232,7 +261,7 @@ export default function CampaignForm() {
         <div className="glass-panel rounded-2xl p-5">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <p className="text-xs font-medium text-accent mb-1">Campaign Workspace</p>
+              <p className="text-xs font-medium text-accent mb-1">Campaign workspace</p>
               <h3 className="font-display text-lg font-medium text-[var(--text-color)]">Campaigns</h3>
             </div>
             <motion.button
@@ -274,9 +303,26 @@ export default function CampaignForm() {
             </div>
           )}
 
+          {listError && (
+            <p role="alert" className="mb-4 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
+              {listError}
+            </p>
+          )}
+
           {loading ? (
             <div className="space-y-2">
               {[1, 2].map(i => <div key={i} className="shimmer-loading h-20 rounded-xl" />)}
+            </div>
+          ) : loadFailed ? (
+            <div role="alert" className="text-center py-8">
+              <p className="text-xs font-medium text-[var(--muted-color)] mb-3">{CAMPAIGNS_LOAD_FAILED}</p>
+              <button
+                type="button"
+                onClick={retryLoad}
+                className="px-4 py-2 rounded-xl bg-accent/10 border border-accent/20 text-accent text-xs font-medium hover:bg-accent hover:text-on-accent transition-colors"
+              >
+                Try again
+              </button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-8">
@@ -383,7 +429,7 @@ export default function CampaignForm() {
                     {selected?.id ? 'Edit Campaign' : 'New Campaign'}
                   </p>
                   <h3 className="font-display text-2xl font-medium text-[var(--text-color)]">
-                    {selected?.name || 'Campaign Workspace'}
+                    {selected?.name || 'Campaign workspace'}
                   </h3>
                   <p className="mt-1.5 text-sm text-[var(--muted-color)]">
                     Capture objective, audience, offer, key message, CTA, channels, and timeline.
@@ -447,6 +493,7 @@ export default function CampaignForm() {
                       />
                     ) : (
                       <input
+                        ref={key === 'name' ? nameRef : undefined}
                         type={type || 'text'}
                         value={form[key] as string || ''}
                         onChange={e => update(key, e.target.value)}
@@ -508,20 +555,22 @@ export default function CampaignForm() {
                 <FaBullseye className="text-3xl text-accent" />
               </motion.div>
               <h3 className="font-display text-xl font-medium text-[var(--text-color)] mb-3">
-                {campaigns.length > 0 ? 'Select a Campaign' : 'Plan a Campaign'}
+                {campaigns.length > 0 ? 'Choose a campaign' : 'Plan a campaign'}
               </h3>
               <p className="text-[var(--muted-color)] text-sm max-w-sm leading-relaxed mb-6">
                 {campaigns.length > 0
                   ? 'Choose a campaign from your list to view or edit it, or create a new one.'
-                  : 'Organize your content around objectives and audiences. Track campaign status from draft to completion.'}
+                  : loading || loadFailed
+                    ? 'Your campaigns appear in the list once they load.'
+                    : CAMPAIGN_EMPTY_TEXT}
               </p>
-              {campaigns.length === 0 && (
+              {campaigns.length === 0 && !loading && !loadFailed && (
                 <motion.button
                   onClick={startNew}
                   className="px-6 py-3 rounded-xl bg-accent text-on-accent text-xs font-medium flex items-center gap-2"
                 >
                   <FaPlus size={10} />
-                  Create First Campaign
+                  Plan a campaign
                 </motion.button>
               )}
             </motion.div>

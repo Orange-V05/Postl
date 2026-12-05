@@ -53,10 +53,25 @@ const statusConfig: Record<PostStatus, { label: string; color: string; bg: strin
 
 type SortKey = 'timestamp_desc' | 'timestamp_asc' | 'platform' | 'score';
 
-const PostHistory: React.FC = () => {
+const LOAD_FAILED = "Couldn't load your drafts. Check your connection and try again.";
+const LOAD_MORE_FAILED = "Couldn't load more drafts. Check your connection and try again.";
+const deleteFailed = (count: number) => (count === 1
+  ? "Couldn't delete that draft, so it's back in your Library. Check your connection and try again."
+  : `Couldn't delete ${count} drafts, so they're back in your Library. Check your connection and try again.`);
+
+interface PostHistoryProps {
+  /** Switches the Dashboard tab; the empty state's "Go to Studio" uses it (spec 015). */
+  onOpenTab?: (tabId: 'generate') => void;
+}
+
+const PostHistory: React.FC<PostHistoryProps> = ({ onOpenTab }) => {
   const auth = useContext(AuthContext);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+  // Spec 015: a failed first read is not an empty Library.
+  const [loadFailed, setLoadFailed] = useState(false);
+  // A failed delete or "Load More", shown above the grid until the next action.
+  const [notice, setNotice] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -77,6 +92,8 @@ const PostHistory: React.FC = () => {
     if (!auth?.user || !db) { setLoading(false); return; }
     const isFirst = cursor === null;
     if (isFirst) setLoading(true); else setLoadingMore(true);
+    if (isFirst) setLoadFailed(false);
+    setNotice(null);
 
     try {
       const constraints: any[] = [
@@ -104,6 +121,7 @@ const PostHistory: React.FC = () => {
       setHasMore(hasMoreDocs);
     } catch (error) {
       console.error('PostHistory load error:', error);
+      if (isFirst) setLoadFailed(true); else setNotice(LOAD_MORE_FAILED);
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -167,28 +185,45 @@ const PostHistory: React.FC = () => {
     }
   };
 
+  // Optimistic: the card goes at once and comes back if Firestore refuses (spec 015). The list is
+  // shown sorted, so putting the post back at the end restores its place on screen.
+  const restorePosts = (removed: Post[]) => {
+    if (removed.length === 0) return;
+    setPosts(ps => {
+      const present = new Set(ps.map(p => p.id));
+      return [...ps, ...removed.filter(p => !present.has(p.id))];
+    });
+    setNotice(deleteFailed(removed.length));
+  };
+
   const deletePost = async (postId: string) => {
     if (!db) return;
+    const removed = posts.filter(p => p.id === postId);
+    setNotice(null);
     setPosts(ps => ps.filter(p => p.id !== postId));
     setSelected(sel => { const s = new Set(sel); s.delete(postId); return s; });
     try {
       await deleteDoc(doc(db!, 'posts', postId));
     } catch (err) {
       console.error('Delete failed:', err);
+      restorePosts(removed);
     }
   };
 
   const bulkDelete = async () => {
     if (!db || selected.size === 0) return;
     setBulkDeleting(true);
+    setNotice(null);
     const ids = Array.from(selected);
+    const removed = posts.filter(p => ids.includes(p.id));
     setPosts(ps => ps.filter(p => !ids.includes(p.id)));
     setSelected(new Set());
     setConfirmBulkDelete(false);
     try {
-      await Promise.all(ids.map(id => deleteDoc(doc(db!, 'posts', id))));
-    } catch (err) {
-      console.error('Bulk delete failed:', err);
+      const results = await Promise.allSettled(ids.map(id => deleteDoc(doc(db!, 'posts', id))));
+      const failedIds = new Set(ids.filter((_, i) => results[i].status === 'rejected'));
+      if (failedIds.size) console.error('Bulk delete failed for', failedIds.size, 'drafts');
+      restorePosts(removed.filter(p => failedIds.has(p.id)));
     } finally {
       setBulkDeleting(false);
     }
@@ -217,6 +252,26 @@ const PostHistory: React.FC = () => {
       </div>
     );
   }
+
+  if (loadFailed) {
+    return (
+      <div role="alert" className="py-24 flex flex-col items-center justify-center text-center">
+        <div className="w-20 h-20 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] flex items-center justify-center mb-8">
+          <FaHistory className="text-3xl text-[var(--muted-color)]" />
+        </div>
+        <p className="text-[var(--text-color)] font-medium text-sm mb-6 max-w-[320px] leading-relaxed">{LOAD_FAILED}</p>
+        <button
+          type="button"
+          onClick={() => loadPosts(null)}
+          className="px-8 py-3 rounded-xl bg-accent/10 border border-accent/20 text-accent text-xs font-medium hover:bg-accent hover:text-on-accent transition-colors"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  const filtersActive = Boolean(searchQuery) || filterPlatform !== 'all' || filterFavorites || filterStatus !== 'all';
 
   return (
     <div className="space-y-6">
@@ -359,6 +414,12 @@ const PostHistory: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {notice && (
+        <p role="alert" className="rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
+          {notice}
+        </p>
+      )}
 
       {/* Bulk Action Bar */}
       <AnimatePresence>
@@ -555,23 +616,30 @@ const PostHistory: React.FC = () => {
                 {filterFavorites ? <FaStar className="text-3xl text-warm" /> : <FaHistory className="text-3xl text-[var(--muted-color)]" />}
               </div>
               <h4 className="text-[var(--text-color)] font-medium text-sm mb-4">
-                {searchQuery || filterPlatform !== 'all' || filterFavorites || filterStatus !== 'all'
-                  ? 'No matching results'
-                  : 'The Canvas Awaits'}
+                {filtersActive ? 'No matching drafts' : 'No drafts yet'}
               </h4>
               <p className="text-[var(--muted-color)] text-xs max-w-[280px] leading-relaxed mb-8">
                 {filterFavorites
-                  ? 'No favorites yet. Star posts you want to find quickly.'
-                  : searchQuery || filterPlatform !== 'all' || filterStatus !== 'all'
-                    ? 'Try adjusting your search or filter criteria.'
-                    : 'Your content library is empty. Start generating insights to populate your vault.'}
+                  ? 'No favorites yet. Star the drafts you want to find quickly.'
+                  : filtersActive
+                    ? 'Change your search or filters, or clear them.'
+                    : 'Every draft you generate in the Studio is saved here.'}
               </p>
-              {(searchQuery || filterPlatform !== 'all' || filterFavorites || filterStatus !== 'all') && (
+              {!filtersActive && onOpenTab && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('generate')}
+                  className="px-8 py-3 rounded-xl bg-accent text-on-accent text-xs font-medium transition-colors"
+                >
+                  Go to Studio
+                </button>
+              )}
+              {filtersActive && (
                 <button
                   onClick={() => { setSearchQuery(''); setFilterPlatform('all'); setFilterFavorites(false); setFilterStatus('all'); }}
                   className="px-8 py-3 rounded-xl bg-accent/10 border border-accent/20 text-accent text-xs font-medium hover:bg-accent hover:text-on-accent transition-colors"
                 >
-                  CLEAR FILTERS
+                  Clear filters
                 </button>
               )}
             </motion.div>

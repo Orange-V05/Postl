@@ -5,7 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { useStore } from '../store/useStore';
-import { generatePost, describeApiError, isQuotaExceeded, sendFeedback, GenerationVariant } from '../api/client';
+import { generatePost, explainApiError, isQuotaExceeded, sendFeedback, GenerationVariant, ApiErrorAction } from '../api/client';
 
 // Sub-components
 import ModelSelector from './studio/ModelSelector';
@@ -133,13 +133,24 @@ const describeMissingVariants = (received: number, asked: number, failed: Array<
   return `${received} of ${asked} drafts. ${missing === 1 ? 'One' : missing === 2 ? 'Two' : missing} didn't finish: ${reasons}. For a new set, press Generate again in a minute.`;
 };
 
+// The studio's error notice (spec 015): the quota text stands alone; everything else says what failed first.
+const noticeFor = (error: unknown, failed: string) => {
+  const { message, action } = explainApiError(error);
+  return { message: isQuotaExceeded(error) ? message : `${failed}: ${message}`, action };
+};
+
 interface GeneratePostProps {
   /** False while another Dashboard tab is open; the studio stays mounted so nothing on it is lost. */
   active?: boolean;
+  /** Switches the Dashboard tab (spec 015): "Add your voice" and "Choose a voice" go to Your Voice. */
+  onOpenTab?: (tabId: string) => void;
 }
 
-const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
+const GeneratePost: React.FC<GeneratePostProps> = ({ active = true, onOpenTab }) => {
   const auth = useContext(AuthContext);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // What "Try again" on an error notice repeats: the last Generate (with its options) or "Generate 3 variants".
+  const lastAttempt = useRef<{ kind: 'generate'; fresh: boolean } | { kind: 'more' }>({ kind: 'generate', fresh: false });
   // Bumped each time the studio is shown again, so the brand and campaign lists reload
   // (a brand created, edited or deleted in the Brand tab is reflected without a page reload).
   const [contextReloadKey, setContextReloadKey] = useState(0);
@@ -191,7 +202,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
   const [seed, setSeed] = useState(Math.floor(Math.random() * 1000));
   const [elapsedMs, setElapsedMs] = useState(0);
   const [variantNotice, setVariantNotice] = useState<string | null>(null);
-  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<{ message: string; action: ApiErrorAction } | null>(null);
   const [meta, setMeta] = useState<any>(null);
   const [genTimer, setGenTimer] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -212,9 +223,10 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
   // `fresh` (Regenerate only) asks the server for a new draft instead of its cached one.
   const handleGenerate = async ({ fresh = false }: { fresh?: boolean } = {}) => {
     if (!prompt.trim() || !auth?.user) return;
+    lastAttempt.current = { kind: 'generate', fresh };
     if (!db) {
       // A notice, not a draft: nothing to copy, export or rate.
-      setErrorNotice("Couldn't generate: Firebase is not configured for this site, so drafts can't be generated or saved.");
+      setErrorNotice({ message: "Couldn't generate: Firebase is not configured for this site, so drafts can't be generated or saved.", action: { type: 'none' } });
       return;
     }
     const firestore = db;
@@ -290,7 +302,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[AI Generation Error]", error);
       // The error is a notice in the empty result area, never shown as if it were a draft.
-      setErrorNotice(isQuotaExceeded(error) ? describeApiError(error) : `Couldn't generate: ${describeApiError(error)}`);
+      setErrorNotice(noticeFor(error, "Couldn't generate"));
     } finally {
       setLoading(false);
     }
@@ -299,6 +311,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
   // Keeps the draft on screen as variant 1 and asks only for the two strategies it did not use.
   const handleGenerateMore = async () => {
     if (!resultFor.prompt.trim() || !auth?.user || variants.length !== 1) return;
+    lastAttempt.current = { kind: 'more' };
     const yourDraft: ResultVariant = { ...variants[0], label: 'Your draft' };
     const usedStrategy = yourDraft.strategyId || 'authority';
     const strategies = STRATEGY_IDS.filter((id) => id !== usedStrategy);
@@ -336,7 +349,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
     } catch (error: any) {
       if (import.meta.env.DEV) console.error("[Variants Error]:", error);
       // The draft the user already has stays; the error is a notice below it.
-      setErrorNotice(isQuotaExceeded(error) ? describeApiError(error) : `Couldn't add variants: ${describeApiError(error)}`);
+      setErrorNotice(noticeFor(error, "Couldn't add variants"));
     } finally {
       setLoading(false);
     }
@@ -379,6 +392,21 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
     }
   };
 
+  // "Try again" on the error notice repeats what failed.
+  const retryLastAttempt = () => {
+    if (loading) return;
+    const last = lastAttempt.current;
+    if (last.kind === 'more') handleGenerateMore();
+    else handleGenerate({ fresh: last.fresh });
+  };
+
+  // "Choose a voice": focus the Voice picker, or open Your Voice when there is no picker (no voices left).
+  const chooseVoice = () => {
+    const picker = rootRef.current?.querySelector<HTMLSelectElement>('select[aria-label="Voice"]');
+    if (picker) picker.focus();
+    else onOpenTab?.('brand');
+  };
+
   // Switching platform keeps the format when the new platform supports it, otherwise picks its default.
   const handlePlatformChange = (next: Platform) => {
     setPlatform(next);
@@ -390,7 +418,7 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
   const readiness = getPromptReadiness(prompt);
 
   return (
-    <div className="flex flex-col lg:flex-row gap-8">
+    <div ref={rootRef} className="flex flex-col lg:flex-row gap-8">
       {/* Input Side */}
       <div className="w-full lg:w-5/12 space-y-6">
         <motion.div
@@ -408,7 +436,13 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
             <TopicSelector topic={topic} setTopic={setTopic} />
             <FormatSelector platform={platform} contentType={contentType} setContentType={setContentType} />
             <ToneSelector tone={prefs.tone} setTone={(t) => setPrefs({ tone: t })} />
-            <ContextSelector brandId={context.brandId} campaignId={context.campaignId} onChange={setContext} reloadKey={contextReloadKey} />
+            <ContextSelector
+              brandId={context.brandId}
+              campaignId={context.campaignId}
+              onChange={setContext}
+              reloadKey={contextReloadKey}
+              onAddVoice={onOpenTab ? () => onOpenTab('brand') : undefined}
+            />
           </div>
 
           <PromptInputArea
@@ -552,7 +586,10 @@ const GeneratePost: React.FC<GeneratePostProps> = ({ active = true }) => {
           loading={loading}
           elapsedMs={elapsedMs}
           variantNotice={variantNotice}
-          errorNotice={errorNotice}
+          errorNotice={errorNotice?.message ?? null}
+          errorAction={errorNotice?.action ?? null}
+          onErrorRetry={retryLastAttempt}
+          onChooseVoice={chooseVoice}
         />
       </div>
     </div>

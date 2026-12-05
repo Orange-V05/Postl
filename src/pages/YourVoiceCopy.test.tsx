@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Dashboard from './Dashboard';
-import BrandVoiceForm from '../components/BrandVoiceForm';
+import BrandVoiceForm, { VOICE_EMPTY_TEXT, VOICES_LOAD_FAILED } from '../components/BrandVoiceForm';
 import ContextSelector from '../components/studio/ContextSelector';
 import { AuthContext } from '../context/AuthContext';
 import { flags } from '../config/flags';
@@ -25,6 +25,7 @@ vi.mock('../api/client', () => ({
   compileBrandVoice: vi.fn(async () => ({})),
   isQuotaExceeded: vi.fn(() => false),
   describeApiError: vi.fn(() => 'mock error'),
+  explainApiError: vi.fn(() => ({ message: 'mock error', action: { type: 'none' } })),
   sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
   ApiClientError: class ApiClientError extends Error {},
 }));
@@ -95,8 +96,44 @@ describe('BrandVoiceForm copy', () => {
   it('shows no brand wording when empty', async () => {
     renderWithAuth(<BrandVoiceForm />);
     await screen.findByText('No voices yet');
-    expect(screen.getByRole('button', { name: /Add a voice/ })).toBeInTheDocument();
+    // Spec 015: the list header's button and the empty state's button both say "Add a voice".
+    expect(screen.getAllByRole('button', { name: /Add a voice/ })).toHaveLength(2);
+    expect(screen.getByText(VOICE_EMPTY_TEXT)).toBeInTheDocument();
     expectNoBrandWording();
+  });
+
+  it('a failed read says it could not load, offers "Try again", and does not say "No voices yet" (spec 015)', async () => {
+    const { loadOwnedDocs } = await import('../lib/ownedDocs');
+    vi.mocked(loadOwnedDocs).mockRejectedValueOnce(new Error('offline'));
+    owned.brands = [{ id: 'b1', brandName: 'Roastery' }];
+    renderWithAuth(<BrandVoiceForm />);
+    expect(await screen.findByText(VOICES_LOAD_FAILED)).toBeInTheDocument();
+    expect(screen.queryByText('No voices yet')).not.toBeInTheDocument();
+    expect(screen.queryByText(VOICE_EMPTY_TEXT)).not.toBeInTheDocument();
+    expectNoBrandWording();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Roastery', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('a rejected delete keeps the voice and shows a notice (spec 015)', async () => {
+    const { deleteDoc } = await import('firebase/firestore');
+    vi.mocked(deleteDoc).mockRejectedValueOnce(new Error('permission-denied'));
+    owned.brands = [{ id: 'b1', brandName: 'Roastery' }];
+    const { container } = renderWithAuth(<BrandVoiceForm />);
+    await screen.findByText('Roastery');
+    // The card's second icon button is Delete (its accessible name comes in spec 016).
+    const iconButtons = container.querySelectorAll('.group button');
+    fireEvent.click(iconButtons[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete that voice");
+    expect(screen.getByText('Roastery')).toBeInTheDocument();
+  });
+
+  it('"Add a voice" in the empty state opens the form with focus on the posts field (spec 015)', async () => {
+    renderWithAuth(<BrandVoiceForm />);
+    fireEvent.click(await screen.findByTestId('voice-empty-add'));
+    const posts = await screen.findByPlaceholderText(/^Paste 3–10/);
+    await waitFor(() => expect(posts).toHaveFocus());
   });
 
   it('shows no brand wording with one voice, or with the form open', async () => {
@@ -117,7 +154,7 @@ describe('BrandVoiceForm copy', () => {
     const { addDoc, collection } = await import('firebase/firestore');
     vi.mocked(addDoc).mockClear();
     renderWithAuth(<BrandVoiceForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    fireEvent.click(await screen.findByTestId('voice-empty-add'));
     await screen.findByText('Voice name');
 
     fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
@@ -134,14 +171,15 @@ describe('BrandVoiceForm copy', () => {
 
   it('shows "Voice X saved." on the list after the form closes, and clears it on the next action (spec 017)', async () => {
     renderWithAuth(<BrandVoiceForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    fireEvent.click(await screen.findByTestId('voice-empty-add'));
     fireEvent.change(await screen.findByPlaceholderText(/Whose voice is this/), { target: { value: 'QA Voice' } });
     fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
     const notice = await screen.findByTestId('voice-saved-notice');
     expect(notice).toHaveTextContent('Voice "QA Voice" saved.');
     await waitFor(() => expect(screen.queryByText('Voice name')).not.toBeInTheDocument());
     expect(screen.getByTestId('voice-saved-notice')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Add a voice/ }));
+    // The list header's button (the empty state has one too while the mocked list stays empty).
+    fireEvent.click(screen.getAllByRole('button', { name: /Add a voice/ })[0]);
     expect(screen.queryByTestId('voice-saved-notice')).not.toBeInTheDocument();
   });
 
@@ -151,7 +189,7 @@ describe('BrandVoiceForm copy', () => {
     const { addDoc } = await import('firebase/firestore');
     vi.mocked(addDoc).mockClear();
     renderWithAuth(<BrandVoiceForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    fireEvent.click(await screen.findByTestId('voice-empty-add'));
     fireEvent.change(await screen.findByPlaceholderText(/Whose voice is this/), { target: { value: 'QA Voice' } });
     fireEvent.click(screen.getByRole('button', { name: /Save voice/ }));
     await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));

@@ -5,15 +5,20 @@ import { AuthContext } from '../context/AuthContext';
 vi.mock('../firebase', () => ({ db: {} }));
 // addDoc resolves like the real one; a bare vi.fn() returned undefined, so `.catch` threw inside handleGenerate.
 vi.mock('firebase/firestore', () => ({ collection: vi.fn(), addDoc: vi.fn(async () => ({ id: 'p1' })), serverTimestamp: vi.fn(() => new Date()) }));
-vi.mock('../api/client', () => ({
-
-  getModels: vi.fn(async () => ({ models: [{ id: 'free-cloud', label: 'Free Cloud', capabilities: ['generation'], local: false, privacy: 'cloud' }], platforms: {}, objectives: [], tones: [] })),
-  generatePost: vi.fn(),
-  isQuotaExceeded: vi.fn(() => false),
-  describeApiError: vi.fn(() => 'mock error'),
-  sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
-  ApiClientError: class ApiClientError extends Error {},
-}));
+vi.mock('../api/client', () => {
+  const describeApiError = vi.fn((_err?: unknown) => 'mock error');
+  return {
+    getModels: vi.fn(async () => ({ models: [{ id: 'free-cloud', label: 'Free Cloud', capabilities: ['generation'], local: false, privacy: 'cloud' }], platforms: {}, objectives: [], tones: [] })),
+    generatePost: vi.fn(),
+    isQuotaExceeded: vi.fn(() => false),
+    describeApiError,
+    // The studio uses explainApiError (spec 015); here its message follows the describeApiError mock.
+    // The real mapping and its actions are tested in GeneratePost.errors.test.tsx.
+    explainApiError: vi.fn((err: unknown) => ({ message: describeApiError(err), action: { type: 'none' } })),
+    sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
+    ApiClientError: class ApiClientError extends Error {},
+  };
+});
 vi.mock('../store/useStore', () => ({
   useStore: () => ({ prefs: { selectedModel: 'free-cloud', tone: 'professional', creativity: 0.7, fontSize: 28, darkMode: true }, setPrefs: vi.fn(), addRecentPrompt: vi.fn(), recentPrompts: [] }),
 }));

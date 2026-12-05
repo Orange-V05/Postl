@@ -32,7 +32,7 @@ const OLD_HINT = 'Paste 3–10 representative posts, separated by a blank line';
 
 async function openNewVoice() {
   renderForm();
-  fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+  fireEvent.click(await screen.findByTestId('voice-empty-add'));
   return (await screen.findByPlaceholderText(/^Paste 3–10/)) as HTMLTextAreaElement;
 }
 

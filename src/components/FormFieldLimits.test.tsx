@@ -18,7 +18,7 @@ const renderWithAuth = (ui: JSX.Element) => render(<AuthContext.Provider value={
 describe('BrandVoiceForm field limits', () => {
   it('caps every field at its firestore.rules limit and counts sample characters', async () => {
     renderWithAuth(<BrandVoiceForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Add your first voice/ }));
+    fireEvent.click(await screen.findByTestId('voice-empty-add'));
     await screen.findByPlaceholderText(/Whose voice is this/);
 
     expect(screen.getByPlaceholderText(/Whose voice is this/)).toHaveAttribute('maxLength', String(BRAND_LIMITS.brandName));
@@ -39,7 +39,7 @@ describe('BrandVoiceForm field limits', () => {
 describe('CampaignForm field limits', () => {
   it('caps text fields at their firestore.rules limits', async () => {
     renderWithAuth(<CampaignForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Create First Campaign/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan a campaign' }));
     await screen.findByPlaceholderText('A clear, memorable name for this campaign');
 
     expect(screen.getByPlaceholderText('A clear, memorable name for this campaign')).toHaveAttribute('maxLength', String(CAMPAIGN_LIMITS.name));
@@ -54,7 +54,7 @@ describe('CampaignForm field limits', () => {
     const { addDoc } = await import('firebase/firestore');
     vi.mocked(addDoc).mockClear();
     renderWithAuth(<CampaignForm />);
-    fireEvent.click(await screen.findByRole('button', { name: /Create First Campaign/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan a campaign' }));
     await screen.findByPlaceholderText('A clear, memorable name for this campaign');
 
     fireEvent.change(screen.getByPlaceholderText('A clear, memorable name for this campaign'), { target: { value: 'Launch' } });

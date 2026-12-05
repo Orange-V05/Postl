@@ -1,12 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import RepurposeStudio from './RepurposeStudio';
+import RepurposeStudio, { REPURPOSE_EMPTY_TEXT } from './RepurposeStudio';
 import { AuthContext } from '../context/AuthContext';
 
 vi.mock('../firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({ collection: vi.fn(() => 'posts'), addDoc: vi.fn(async () => ({ id: 'saved' })), serverTimestamp: vi.fn(() => 'now') }));
-vi.mock('../api/client', () => ({
+// The real error mapping (spec 015); only the request is mocked.
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
   repurposeContent: vi.fn(),
-  describeApiError: vi.fn(() => 'mock error'),
 }));
 vi.mock('../store/useStore', () => ({
   useStore: () => ({ prefs: { selectedModel: 'free-cloud', tone: 'professional' }, incrementUsage: vi.fn() }),
@@ -131,5 +132,64 @@ describe('RepurposeStudio Platform Fit', () => {
     expect(text).not.toMatch(/engagement score/i);
     const rest = text.replaceAll('Not a prediction of reach or engagement', '').replaceAll('Drive engagement', '');
     expect(rest).not.toMatch(/engagement/i);
+  });
+});
+
+describe('RepurposeStudio empty state and errors (spec 015)', () => {
+  const renderStudio = () => render(
+    <AuthContext.Provider value={{ user: { uid: 'u1' } as any, loading: false, login: vi.fn(), logout: vi.fn(), getToken: vi.fn(async () => 'token') }}>
+      <RepurposeStudio />
+    </AuthContext.Provider>,
+  );
+
+  it('the empty state says the 20-word minimum, does not spin, and says nothing about brands', () => {
+    const { container } = renderStudio();
+    expect(screen.getByText(REPURPOSE_EMPTY_TEXT)).toBeInTheDocument();
+    expect(REPURPOSE_EMPTY_TEXT).toContain('20 words');
+    const icon = screen.getByText(REPURPOSE_EMPTY_TEXT).parentElement!.firstElementChild as HTMLElement;
+    expect(icon.getAttribute('style') || '').not.toMatch(/rotate/);
+    expect(container.textContent).not.toMatch(/brand/i);
+  });
+
+  it('an error is announced and "Try again" repeats the request', async () => {
+    const client = await import('../api/client');
+    const repurpose = vi.mocked(client.repurposeContent);
+    repurpose.mockReset();
+    repurpose.mockRejectedValueOnce(new client.ApiClientError(0, { code: 'network_unavailable', message: 'raw', retryable: true }));
+    renderStudio();
+    fireEvent.change(screen.getByPlaceholderText(/Paste your blog post/), { target: { value: SOURCE } });
+    fireEvent.click(screen.getByText('Repurpose content'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("POSTL can't reach its server");
+    expect(alert.textContent).not.toMatch(/brand/i);
+    repurpose.mockResolvedValueOnce({ requestId: 'r', assets: [asset('linkedin-single', 70)], failed: [] } as any);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Draft for linkedin-single.')).toBeInTheDocument();
+    expect(repurpose).toHaveBeenCalledTimes(2);
+  });
+
+  it('the 8,000-character limit says what to do', async () => {
+    const client = await import('../api/client');
+    const repurpose = vi.mocked(client.repurposeContent);
+    repurpose.mockReset();
+    const tooLong = 'Your source text is over 8,000 characters. Shorten it and try again.';
+    repurpose.mockRejectedValueOnce(new client.ApiClientError(400, { code: 'validation_error', message: tooLong }));
+    renderStudio();
+    fireEvent.change(screen.getByPlaceholderText(/Paste your blog post/), { target: { value: SOURCE } });
+    fireEvent.click(screen.getByText('Repurpose content'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(tooLong);
+  });
+
+  it('a skipped output gives its reason from the code, not the provider text', async () => {
+    const client = await import('../api/client');
+    const repurpose = vi.mocked(client.repurposeContent);
+    repurpose.mockReset();
+    repurpose.mockResolvedValueOnce({ requestId: 'r', assets: [asset('linkedin-single', 70)], failed: [{ output: 'x-single', code: 'ai_timeout', message: 'upstream 504 from provider' }] } as any);
+    renderStudio();
+    fireEvent.change(screen.getByPlaceholderText(/Paste your blog post/), { target: { value: SOURCE } });
+    fireEvent.click(screen.getByText('Repurpose content'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('1 of 2 outputs were skipped. The AI took too long to answer.');
+    expect(alert).not.toHaveTextContent('upstream');
   });
 });

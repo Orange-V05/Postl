@@ -1,5 +1,5 @@
 // Brands are shown to users as "Your Voice"; identifiers and the `brands` collection keep the old name.
-import React, { useContext, useState, useEffect, useCallback } from 'react';
+import React, { useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   addDoc, collection, serverTimestamp,
   updateDoc, deleteDoc, doc
@@ -9,6 +9,7 @@ import { db } from '../firebase';
 import { loadOwnedDocs } from '../lib/ownedDocs';
 import { withFirestoreTimeout, describeSaveError } from '../lib/firestoreTimeout';
 import { BRAND_LIMITS, formatCharCount } from '../lib/fieldLimits';
+import { focusIntoView } from '../lib/focusIntoView';
 import { compileBrandVoice } from '../api/client';
 import { flags } from '../config/flags';
 import { countsParagraphsAsPosts, splitPosts } from '../lib/voiceEngine';
@@ -61,6 +62,11 @@ const SAMPLE_HINT_FIRST_RUN = 'Paste 3–10 of your posts. Put a line with --- b
 const hintFor = (key: keyof typeof BRAND_LIMITS, hint: string) =>
   (key === 'sampleContent' && flags.firstRun ? SAMPLE_HINT_FIRST_RUN : hint);
 
+// Spec 015: load and delete failures say so; the empty state says what a voice is for.
+export const VOICES_LOAD_FAILED = "Couldn't load your voices. Check your connection and try again.";
+const VOICE_DELETE_FAILED = "Couldn't delete that voice. Check your connection and try again.";
+export const VOICE_EMPTY_TEXT = 'Teach POSTL how you write. Paste 3 of your posts and every draft gets a Voice Match score.';
+
 export default function BrandVoiceForm() {
   const auth = useContext(AuthContext);
   const [profiles, setProfiles] = useState<BrandProfile[]>([]);
@@ -68,11 +74,22 @@ export default function BrandVoiceForm() {
   const [form, setForm] = useState<BrandProfile>(empty);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   // "Voice X saved." shown on the list after the form closes; cleared by the next action.
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  // A failed delete, shown on the list; cleared by the next action.
+  const [listError, setListError] = useState<string | null>(null);
+  // The field to focus when the form opens: the name from "Add a voice", the posts from the empty state.
+  const pendingFocus = useRef<'brandName' | 'sampleContent' | null>(null);
+  const fieldRef = (key: string) => (el: HTMLInputElement | HTMLTextAreaElement | null) => {
+    if (el && pendingFocus.current === key) {
+      pendingFocus.current = null;
+      focusIntoView(el);
+    }
+  };
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   // Signature words from the last compile response, by brand id, until the stored profile loads.
   const [compiledWords, setCompiledWords] = useState<Record<string, string[]>>({});
@@ -84,8 +101,10 @@ export default function BrandVoiceForm() {
     try {
       const result = await loadOwnedDocs<BrandProfile>(db, 'brands', auth.user.uid);
       setProfiles(result);
+      setLoadFailed(false);
     } catch (err) {
       console.error('Failed to load brand profiles:', err);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -96,12 +115,19 @@ export default function BrandVoiceForm() {
   const update = (key: keyof BrandProfile, value: string) =>
     setForm(cur => ({ ...cur, [key]: value }));
 
-  const startNew = () => {
+  const startNew = (focusField: 'brandName' | 'sampleContent' = 'brandName') => {
+    pendingFocus.current = focusField;
     setSelected(null);
     setForm(empty);
     setIsEditing(true);
     setStatus(null);
     setSavedNotice(null);
+    setListError(null);
+  };
+
+  const retryLoad = () => {
+    setLoading(true);
+    fetchProfiles();
   };
 
   const startEdit = (profile: BrandProfile) => {
@@ -185,6 +211,7 @@ export default function BrandVoiceForm() {
   const handleDelete = async (id: string) => {
     if (!db) return;
     setSavedNotice(null);
+    setListError(null);
     setDeletingId(id);
     try {
       await withFirestoreTimeout(deleteDoc(doc(db, 'brands', id)));
@@ -192,6 +219,8 @@ export default function BrandVoiceForm() {
       if (selected?.id === id) cancel();
     } catch (err) {
       console.error('Delete failed:', err);
+      // The card was never removed, so it is still in the list; say why it is.
+      setListError(VOICE_DELETE_FAILED);
     } finally {
       setDeletingId(null);
       setConfirmDelete(null);
@@ -209,7 +238,7 @@ export default function BrandVoiceForm() {
               <h3 className="font-display text-lg font-medium text-[var(--text-color)]">Your voices</h3>
             </div>
             <motion.button
-              onClick={startNew}
+              onClick={() => startNew('brandName')}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-accent text-on-accent text-xs font-medium "
             >
               <FaPlus size={9} />
@@ -228,9 +257,26 @@ export default function BrandVoiceForm() {
             </div>
           )}
 
+          {listError && (
+            <p role="alert" className="mb-4 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-xs text-[var(--muted-color)]">
+              {listError}
+            </p>
+          )}
+
           {loading ? (
             <div className="space-y-2">
               {[1, 2, 3].map(i => <div key={i} className="shimmer-loading h-16 rounded-xl" />)}
+            </div>
+          ) : loadFailed ? (
+            <div role="alert" className="text-center py-8">
+              <p className="text-xs font-medium text-[var(--muted-color)] mb-3">{VOICES_LOAD_FAILED}</p>
+              <button
+                type="button"
+                onClick={retryLoad}
+                className="px-4 py-2 rounded-xl bg-accent/10 border border-accent/20 text-accent text-xs font-medium hover:bg-accent hover:text-on-accent transition-colors"
+              >
+                Try again
+              </button>
             </div>
           ) : profiles.length === 0 ? (
             <div className="text-center py-8">
@@ -376,6 +422,7 @@ export default function BrandVoiceForm() {
                     </p>
                     {textarea ? (
                       <textarea
+                        ref={fieldRef(key)}
                         value={form[key] as string}
                         onChange={e => update(key, e.target.value)}
                         rows={5}
@@ -385,6 +432,7 @@ export default function BrandVoiceForm() {
                       />
                     ) : (
                       <input
+                        ref={fieldRef(key)}
                         value={form[key] as string}
                         onChange={e => update(key, e.target.value)}
                         maxLength={BRAND_LIMITS[key]}
@@ -464,18 +512,22 @@ export default function BrandVoiceForm() {
               <h3 className="font-display text-xl font-medium text-[var(--text-color)] mb-3">
                 {profiles.length > 0 ? 'Pick a voice' : 'Your voice'}
               </h3>
+              {/* While loading or after a failed read the list says what is going on; no "add your first" here. */}
               <p className="text-[var(--muted-color)] text-sm max-w-sm leading-relaxed mb-6">
                 {profiles.length > 0
                   ? 'Choose a voice from your list to view or edit it, or add a new one.'
-                  : 'Paste a few of your posts and describe your audience and the words you use. POSTL uses this to write drafts that sound like you.'}
+                  : loading || loadFailed
+                    ? 'Your voices appear in the list once they load.'
+                    : VOICE_EMPTY_TEXT}
               </p>
-              {profiles.length === 0 && (
+              {profiles.length === 0 && !loading && !loadFailed && (
                 <motion.button
-                  onClick={startNew}
+                  data-testid="voice-empty-add"
+                  onClick={() => startNew('sampleContent')}
                   className="px-6 py-3 rounded-xl bg-accent text-on-accent text-xs font-medium flex items-center gap-2"
                 >
                   <FaPlus size={10} />
-                  Add your first voice
+                  Add a voice
                 </motion.button>
               )}
             </motion.div>

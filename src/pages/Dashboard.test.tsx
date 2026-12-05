@@ -11,6 +11,7 @@ vi.mock('../api/client', () => ({
   generatePost: vi.fn(),
   isQuotaExceeded: vi.fn(() => false),
   describeApiError: vi.fn(() => 'mock error'),
+  explainApiError: vi.fn(() => ({ message: 'mock error', action: { type: 'none' } })),
   sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
   ApiClientError: class ApiClientError extends Error {},
 }));
@@ -143,5 +144,23 @@ describe('the studio reloads brands and campaigns when it is shown again', () =>
     await waitFor(() => expect(screen.queryByRole('option', { name: 'Roastery' })).not.toBeInTheDocument());
     expect((screen.getByRole('combobox', { name: 'Voice' }) as HTMLSelectElement).value).toBe('');
     load.mockImplementation(async () => []);
+  });
+});
+
+describe('Dashboard empty states switch tabs without a reload (spec 015)', () => {
+  it('the Studio\'s "Add your voice" line opens the Your Voice tab', async () => {
+    await renderDashboard();
+    fireEvent.click(await screen.findByRole('button', { name: /^Add your voice from 3 of your posts/ }));
+    expect(await screen.findByText('Your Voice panel')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your Voice');
+  });
+
+  it('Analytics with nothing counted says "on this device" and "Go to Studio" goes back to the Studio', async () => {
+    await renderDashboard();
+    fireEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
+    expect(await screen.findByText('Nothing counted on this device yet.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Studio' }));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Studio'));
+    expect(studio()).not.toHaveAttribute('hidden');
   });
 });

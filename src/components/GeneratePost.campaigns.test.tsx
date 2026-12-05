@@ -11,6 +11,7 @@ vi.mock('../api/client', () => ({
   generatePost: vi.fn(),
   isQuotaExceeded: vi.fn(() => false),
   describeApiError: vi.fn(() => 'mock error'),
+  explainApiError: vi.fn(() => ({ message: 'mock error', action: { type: 'none' } })),
   sendFeedback: vi.fn(async () => ({ id: 'f1', accepted: true })),
   ApiClientError: class ApiClientError extends Error {},
 }));

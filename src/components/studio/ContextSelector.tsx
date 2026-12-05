@@ -73,13 +73,19 @@ interface ContextSelectorProps {
   onChange: (next: { brand: BrandOption | null; campaign: CampaignOption | null; brandId: string; campaignId: string }) => void;
   /** Changing it reloads the brand and campaign lists (e.g. when the studio is shown again). */
   reloadKey?: number;
+  /** Opens Your Voice; the "Add your voice" line links to it when there are no voices (spec 015). */
+  onAddVoice?: () => void;
 }
+
+export const ADD_VOICE_LINE = 'Add your voice from 3 of your posts to see how close each draft sounds to you.';
 
 const selectClass = 'w-full rounded-lg border border-[var(--hairline-strong)] bg-[var(--input-bg)] px-3 py-2 text-xs text-[var(--text-color)] focus:border-accent/50 focus:outline-none';
 
-const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, onChange, reloadKey = 0 }) => {
+const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, onChange, reloadKey = 0, onAddVoice }) => {
   const auth = useContext(AuthContext);
   const [brands, setBrands] = useState<BrandOption[]>([]);
+  // True once the voices were read and there are none: a failed read is not "no voices".
+  const [noVoices, setNoVoices] = useState(false);
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
   // The selection as it is when a reload finishes, without making the reload depend on it.
   const selection = useRef({ brandId, campaignId, onChange });
@@ -93,11 +99,13 @@ const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, 
     // and a campaign that was selected is cleared below.
     const firestore = db;
     Promise.all([
-      loadOwnedDocs<BrandOption>(firestore, 'brands', uid).catch(() => []),
+      loadOwnedDocs<BrandOption>(firestore, 'brands', uid).catch(() => null),
       flags.campaigns ? loadOwnedDocs<CampaignOption>(firestore, 'campaigns', uid).catch(() => []) : Promise.resolve([] as CampaignOption[]),
-    ]).then(([b, c]) => {
+    ]).then(([loaded, c]) => {
       if (cancelled) return;
+      const b = loaded || [];
       const active = c.filter((item) => item.status !== 'archived' && item.status !== 'completed');
+      setNoVoices(loaded !== null && loaded.length === 0);
       setBrands(b);
       setCampaigns(active);
       // Audience and CTA are read from these objects, so a selected brand or campaign takes its
@@ -111,7 +119,18 @@ const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, 
     return () => { cancelled = true; };
   }, [auth?.user?.uid, reloadKey]);
 
-  if (brands.length === 0 && campaigns.length === 0) return null;
+  // Spec 015: with no voices the picker is hidden, so one line says what Voice Match needs.
+  const addVoiceLine = noVoices ? (
+    <p data-testid="add-voice-line" className="ml-1 text-xs leading-relaxed text-[var(--muted-color)]">
+      {onAddVoice ? (
+        <button type="button" onClick={onAddVoice} className="text-left font-medium text-accent hover:underline">
+          {ADD_VOICE_LINE}
+        </button>
+      ) : ADD_VOICE_LINE}
+    </p>
+  ) : null;
+
+  if (brands.length === 0 && campaigns.length === 0) return addVoiceLine;
 
   const emit = (nextBrandId: string, nextCampaignId: string) => onChange({
     brandId: nextBrandId,
@@ -140,6 +159,7 @@ const ContextSelector: React.FC<ContextSelectorProps> = ({ brandId, campaignId, 
           </select>
         </label>
       )}
+      {addVoiceLine && <div className="sm:col-span-2">{addVoiceLine}</div>}
     </div>
   );
 };
