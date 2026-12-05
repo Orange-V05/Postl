@@ -98,7 +98,10 @@ const FanOut: React.FC = () => {
         initial={reduce ? false : { opacity: 0, y: -10, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.6, ease, delay: 0.2 }}
-        className="glass-panel absolute left-1/2 top-0 w-[78%] -translate-x-1/2 overflow-hidden rounded-2xl"
+        // Framer Motion writes `transform` inline for y/scale, which would cancel a Tailwind
+        // -translate-x-1/2; give it the centring as `x` so the three are combined.
+        style={{ x: "-50%" }}
+        className="glass-panel absolute left-1/2 top-0 w-[78%] overflow-hidden rounded-2xl"
       >
         <div className="tri-edge h-1.5 w-full" />
         <div className="p-4">
