@@ -14,6 +14,7 @@ const Login = React.lazy(() => import('./pages/Login'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Signup = React.lazy(() => import('./pages/Signup'));
 const Account = React.lazy(() => import('./pages/Account'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
 
 const AppLoader = () => (
   <div className="grid min-h-screen place-items-center px-6" role="status" aria-live="polite">
@@ -100,6 +101,7 @@ function App() {
               }
             />
           )}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
       </div>

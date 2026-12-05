@@ -82,12 +82,20 @@ describe('App routes', () => {
     expect(screen.getByTestId('path')).toHaveTextContent('/login');
   });
 
+  it('an unknown address says "Page not found" and links home, instead of rendering blank (spec 015)', async () => {
+    renderAt('/nope', signedOut);
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Go to the home page' }));
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(screen.getByTestId('path')).toHaveTextContent('/');
+  });
+
   it('/account does not exist when the dataControls flag is switched off', async () => {
     flags.dataControls = false;
     try {
       renderAt('/account');
-      // No route matches: neither the page nor the redirect renders.
-      await screen.findByText('POSTL');
+      // No route matches: neither the page nor the redirect renders, only "Page not found" (spec 015).
+      expect(await screen.findByText('Page not found')).toBeInTheDocument();
       expect(screen.queryByText('Account page')).not.toBeInTheDocument();
     } finally {
       flags.dataControls = defaultDataControls;
