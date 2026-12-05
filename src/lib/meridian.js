@@ -45,6 +45,23 @@
  *
  * MIT License.
  */
+
+/**
+ * Where the tape ruler may draw, from the width of the scroller's visible content
+ * box (its clientWidth: the viewport minus a classic scrollbar) and the free right
+ * gutter (px between the rightmost content and that edge):
+ *   full   gutter >= 104: ticks, caret, percentage and PX/S; the caret may grow
+ *          with speed by `cap` px (gutter - 104, at most 40), so the readout never
+ *          moves into content
+ *   ticks  40 <= gutter < 104: ticks and a fixed 16 px caret, no numbers
+ *   off    gutter < 40, or a content width under 640 (phones and narrow windows have no gutter)
+ */
+export function rulerMode(contentWidth, gutter) {
+  if (!(contentWidth >= 640) || !(gutter >= 40)) return { mode: 'off', cap: 0 };
+  if (gutter < 104) return { mode: 'ticks', cap: 0 };
+  return { mode: 'full', cap: Math.min(40, gutter - 104) };
+}
+
 const Meridian = (function () {
   'use strict';
 
@@ -778,14 +795,62 @@ const Meridian = (function () {
         memo.set(el, res);
         return res;
       }
+      // Boxes Meridian leaves alone ([data-meridian-ignore], e.g. the hero or the "Writes for"
+      // marquee) hold text it never sees. The outermost box (not its moving children) is an
+      // obstacle for the ruler only; a full-bleed one doesn't count as content for the gutter,
+      // so a full-width strip hides only the ruler parts over it instead of switching it off.
+      var ignored = root.querySelectorAll('[data-meridian-ignore]'), wide = Math.min(VW, contentEdge()) * 0.95;
+      for (var j = 0; j < ignored.length && obstacles.length < 600; j++) {
+        var ig = ignored[j];
+        if (ig.classList.contains('mrd-cv')) continue;   // Meridian's own canvas (inside the root when root = body)
+        if (ig.parentElement && ig.parentElement.closest('[data-meridian-ignore]')) continue;
+        var ir = ig.getBoundingClientRect();
+        if (ir.width < 1 || ir.height < 1) continue;
+        var ipin = pinnedBox(ig), ioff = ipin ? 0 : pos;
+        obstacles.push({ el: ig, l: ir.left, r: ir.right, t: ir.top + ioff, b: ir.bottom + ioff, pinned: ipin,
+          rulerOnly: true, fullBleed: ir.width >= wide });
+      }
       for (var i = 0; i < found.length && obstacles.length < 600; i++) {
         var r = found[i].getBoundingClientRect();
         if (r.width < 1 || r.height < 1) continue;
         var pinned = pinnedBox(found[i]), off = pinned ? 0 : pos;
         obstacles.push({ el: found[i], l: r.left, r: r.right, t: r.top + off, b: r.bottom + off, pinned: pinned });
       }
+      measureGutter();
     }
-    function related(a, b) { return a === b || a.contains(b) || b.contains(a); }
+
+    // ── right gutter: how much free room the tape ruler has ──
+    // Measured with the obstacle cache (init, resize, rescan, load), never per frame:
+    // the largest right edge among registered elements and controls. Pinned controls
+    // (a fixed navbar) only count if they sit in the ruler's vertical band.
+    // edgeX: the right edge of the scroller's visible content box (left of a classic scrollbar);
+    // the ruler is measured and drawn against it, while the canvas keeps VW
+    var gutter = 0, edgeX = 0, rulerFit = { mode: 'off', cap: 0 };
+    function contentEdge() {
+      if (scroller === window) return html.clientWidth || VW;
+      var sr = scroller.getBoundingClientRect();
+      return scroller.clientWidth ? sr.left + scroller.clientWidth : VW;
+    }
+    function rulerBand() { var H = Math.min(VH * 0.42, 340); return { top: VH / 2 - H / 2 - 12, bottom: VH / 2 + H / 2 + 20 }; }
+    function measureGutter() {
+      var right = 0, band = rulerBand(), i, r;
+      for (i = 0; i < atoms.length; i++) {
+        if (!atoms[i].el.isConnected) continue;
+        r = atoms[i].el.getBoundingClientRect();
+        if (r.width >= 1 && r.height >= 1 && r.right > right) right = r.right;
+      }
+      for (i = 0; i < obstacles.length; i++) {
+        var ob = obstacles[i];
+        if (ob.pinned && (ob.b <= band.top || ob.t >= band.bottom)) continue;
+        if (ob.fullBleed) continue;
+        if (ob.r > right) right = ob.r;
+      }
+      edgeX = Math.min(VW, contentEdge());
+      gutter = edgeX - right;
+      rulerFit = rulerMode(edgeX, gutter);
+    }
+    // `a` may be null (the ruler belongs to no element): then nothing is related
+    function related(a, b) { return !!a && (a === b || a.contains(b) || b.contains(a)); }
     function hitsLegible(self, x0, y0, x1, y1, list, rects, pos) {
       var i, r;
       for (i = 0; i < list.length; i++) {
@@ -793,11 +858,13 @@ const Meridian = (function () {
         if (b === self || !b.revealed) continue;
         r = rects[i];
         if (r.width === 0 && r.height === 0) continue;
-        if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top && !related(self.el, b.el)) return true;
+        if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top && !related(self && self.el, b.el)) return true;
       }
       for (i = 0; i < obstacles.length; i++) {
-        var ob = obstacles[i], shift = ob.pinned ? 0 : pos, top = ob.t - shift, bot = ob.b - shift;
-        if (x0 < ob.r && x1 > ob.l && y0 < bot && y1 > top && !related(self.el, ob.el)) return true;
+        var ob = obstacles[i];
+        if (ob.rulerOnly && self) continue;               // ignored boxes only constrain the ruler (self = null)
+        var shift = ob.pinned ? 0 : pos, top = ob.t - shift, bot = ob.b - shift;
+        if (x0 < ob.r && x1 > ob.l && y0 < bot && y1 > top && !related(self && self.el, ob.el)) return true;
       }
       return false;
     }
@@ -923,39 +990,55 @@ const Meridian = (function () {
     }
 
     // tape ruler
-    var tape = { alpha: 0, lastActive: 0, pal: PALS[1] };
-    function updateRuler(dt, t, pos, max) {
-      if (!o.ruler || !hctx || max <= 0) return false;
+    // Drawn only where there is room (rulerMode): full, ticks only, or off. As a safety net for
+    // a wrong gutter estimate, any tick, caret or readout that would land on legible content is skipped.
+    var tape = { alpha: 0, lastActive: 0, pal: PALS[1] }, frameTravel = 0;
+    var READOUT_W = 60;                                   // widest readout ("9999 PX/S") at 9.5 px mono
+    function updateRuler(dt, t, pos, max, list, rects) {
+      if (!o.ruler || !hctx || max <= 0 || rulerFit.mode === 'off') return false;
       if (Math.abs(vel) > 6 || glide.active) tape.lastActive = t;
       var want = t - tape.lastActive < 900 ? 1 : 0;
       tape.alpha += (want - tape.alpha) * (1 - Math.exp(-dt * (want ? 10 : 4)));
       if (tape.alpha < 0.01) return want === 1;
       var ctx = hctx, pal = tape.pal, al = tape.alpha;
-      var H = Math.min(VH * 0.42, 340), cy = VH / 2, x = VW - 16;
+      var H = Math.min(VH * 0.42, 340), cy = VH / 2, x = (edgeX || VW) - 16;
       var spacing = 8, off = (pos * 0.1) % (spacing * 5);
+      var full = rulerFit.mode === 'full';
+      // Keep clear by how far the page can move in one frame (plus 4 px): the canvas shows this
+      // frame's drawing while the compositor may already have scrolled the content further.
+      var m = 4 + Math.min(60, Math.max(Math.abs(vel) * dt, frameTravel));
+      function hit(x0, y0, x1, y1) { return hitsLegible(null, x0 - 4, y0 - m, x1 + 4, y1 + m, list, rects, pos); }
+      // check the whole tick band once; only if it is not clear, check tick by tick
+      var bandHit = hit(x - 10, cy - H / 2 - 1, x + 1, cy + H / 2 + 1);
       ctx.font = MONO;
       for (var yy = -H / 2 - spacing * 5; yy < H / 2 + spacing * 5; yy += spacing) {
         var ly = cy + yy - off;
         var dist = Math.abs(ly - cy) / (H / 2);
         if (dist > 1) continue;
         var idx = Math.round((yy + H) / spacing);
-        var major = idx % 5 === 0;
+        var major = idx % 5 === 0, tw = major ? 9 : 4;
+        if (bandHit && hit(x - tw, Math.round(ly), x, Math.round(ly) + 1)) continue;
         var fadeA = (1 - dist * dist) * al;
         ctx.fillStyle = rgba(pal.a, (major ? 0.75 : 0.35) * fadeA);
-        ctx.fillRect(x - (major ? 9 : 4), Math.round(ly), major ? 9 : 4, 1);
+        ctx.fillRect(x - tw, Math.round(ly), tw, 1);
       }
-      // caret: grows with speed
-      var sp = clamp(Math.abs(vel) / 3000, 0, 1);
-      ctx.fillStyle = rgba(pal.b, 0.9 * al);
-      ctx.fillRect(x - 16 - sp * 40, Math.round(cy), 16 + sp * 40, 1);
-      ctx.beginPath();
-      ctx.moveTo(x - 18 - sp * 40, cy - 3.5); ctx.lineTo(x - 13 - sp * 40, cy + 0.5); ctx.lineTo(x - 18 - sp * 40, cy + 4.5);
-      ctx.fill();
-      ctx.textAlign = 'right';
-      ctx.fillStyle = rgba(pal.a, 0.95 * al);
-      ctx.fillText(String(Math.round(clamp(pos / max, 0, 1) * 100)).padStart(3, '0'), x - 24 - sp * 40, cy - 6);
-      ctx.fillStyle = rgba(pal.a, 0.55 * al);
-      ctx.fillText(Math.round(Math.abs(vel)) + ' PX/S', x - 24 - sp * 40, cy + 14);
+      // caret: grows with speed in full mode, capped so the readout never reaches content; fixed at 16 px otherwise
+      var grow = full ? clamp(Math.abs(vel) / 3000, 0, 1) * rulerFit.cap : 0;
+      if (!hit(x - 19 - grow, cy - 4, x, cy + 5)) {
+        ctx.fillStyle = rgba(pal.b, 0.9 * al);
+        ctx.fillRect(x - 16 - grow, Math.round(cy), 16 + grow, 1);
+        ctx.beginPath();
+        ctx.moveTo(x - 18 - grow, cy - 3.5); ctx.lineTo(x - 13 - grow, cy + 0.5); ctx.lineTo(x - 18 - grow, cy + 4.5);
+        ctx.fill();
+      }
+      var tx = x - 24 - grow;
+      if (full && !hit(tx - READOUT_W, cy - 16, tx, cy + 18)) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = rgba(pal.a, 0.95 * al);
+        ctx.fillText(String(Math.round(clamp(pos / max, 0, 1) * 100)).padStart(3, '0'), tx, cy - 6);
+        ctx.fillStyle = rgba(pal.a, 0.55 * al);
+        ctx.fillText(Math.round(Math.abs(vel)) + ' PX/S', tx, cy + 14);
+      }
       hudDirty = true;
       return true;
     }
@@ -1066,7 +1149,12 @@ const Meridian = (function () {
 
       // 2. velocity and warp
       var pos = scrollPosOf(scroller);
-      var raw = (pos - lastPos) / dt;
+      // A single-frame jump of more than 3/4 of the viewport (tab switch, route change, scroll restore)
+      // is a jump, not motion: it is not fed into the velocity, so it neither wakes the ruler nor
+      // flashes a huge PX/S.
+      var jump = Math.abs(pos - lastPos) > VH * 0.75;
+      var raw = jump ? 0 : (pos - lastPos) / dt;
+      frameTravel = jump ? 0 : Math.abs(pos - lastPos);   // px the page moved since the last frame (ruler margin)
       lastPos = pos;
       vel += (raw - vel) * (1 - Math.exp(-dt / 0.075));
       if (Math.abs(vel) < 0.5 && raw === 0) vel = 0;
@@ -1165,7 +1253,7 @@ const Meridian = (function () {
 
       // 6. overlay graphics
       if (updateReticle(list, rects, dt, t, pos)) busy = true;
-      if (updateRuler(dt, t, pos, max)) busy = true;
+      if (updateRuler(dt, t, pos, max, list, rects)) busy = true;
       if (updateStreaks(dt, rects)) busy = true;
       adaptQuality(dt, busy);
 
@@ -1344,6 +1432,7 @@ const Meridian = (function () {
       }
       return start();
     },
+    rulerMode: rulerMode,
     get instance() { return instance; }
   };
 

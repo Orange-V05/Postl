@@ -108,6 +108,18 @@ Look kept: while scrolling Landing at 1280, the canvas draws in 87 of 250 sample
 - Landing 1280's frame p95 is noisy for the unchanged code too: 17.0 / 33.3 / 33.3 ms, against 32.5 / 20.4 / 33.2 ms with 3a.
 - Reviewer finding, fixed before commit: an Euler step with the 3a constants diverges on frames longer than about 48 ms (a slow phone or a throttled tab). The silk spring now uses the exact closed-form critically damped step. Unit tests cover 16, 40 and 50 ms frames.
 
+**Step 4 measured (coordinator, 2026-12-05): kept.** Headless, Step 3a vs Step 4, each page run twice per load with the second (warm) run compared. The first scroll after a load or a file swap costs about 5% dropped frames on both versions; an earlier cold comparison read that as a Step 4 regression at 375, and paired runs showed it equal.
+- **Frames:** identical on every page and width.
+- **Ruler pixels on text:** 0 at every width, including Landing 1440.
+- **Studio ruler mode:** off at 375, 620 and 1024; ticks at 1280; full at 1440.
+- **qa-user in the pane, visible at 60 Hz:** the same modes and 0 px on text. The readout stays in the margin beside the Voice Match card at 1440. Must-not-break passed, including a live generation with a voice (3.5 s).
+- **Fixes made during the step:**
+  - The gutter is measured against the scroller's client width, so the ruler never sits under a classic scrollbar.
+  - `[data-meridian-ignore]` boxes (the "Writes for" marquee) block the ruler, plus one frame of travel.
+  - Meridian's own canvas is never an obstacle.
+  - A one-frame jump (tab switch, route change) is not counted as speed.
+- **Left for the designer (M3):** the percentage reads as a 3-digit "094", close to the removed counter.
+
 ### Step 1: readable on arrival (reveals, decode, stripes)
 1. **Never hide what is already on screen.** At init, and at every rescan, an element that intersects the viewport is registered as revealed (`register(spec, true)`). Only content below the viewport is hidden and waits for its reveal. As a result, tab switches, data loads and the 300 ms start delay no longer blank panels. The reveal plays for content you scroll to, which is where the look lives.
 2. **A watchdog that does not depend on rAF.** On every scroll event and rescan, a `setTimeout` (500 ms) forces any still-hidden element whose box is inside the viewport to its final state. Timers run, slowly, in hidden tabs, so screenshots of a background pane never show blank panels.

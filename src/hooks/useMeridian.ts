@@ -23,8 +23,8 @@ export function useMeridian(darkMode: boolean) {
           root: document.querySelector('.app-layer'),
           themeRoot: document.querySelector('#root > div'),
           exclude: 'nav, header, input, textarea, select, button, [role=dialog], [role=alert], [role=status], .mesh',
-          // The tape ruler and its readout covered the score panels at narrow widths (spec 017).
-          ruler: false,
+          // The tape ruler is on: Meridian draws it only where the right gutter has room
+          // (off below 640 px or under 40 px of gutter; spec 023 step 4 replaces spec 017's `ruler: false`).
         });
       });
     }, 300);

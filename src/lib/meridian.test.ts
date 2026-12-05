@@ -95,6 +95,8 @@ function stubBrowser({ reduced = false } = {}) {
 
   // Layout: elements carry their page position in data-y / data-h; the viewport moves with `scrollY`.
   Element.prototype.getBoundingClientRect = function rect(this: Element) {
+    // Meridian's HUD canvas is position: fixed, 100vw x 100vh
+    if (this.classList.contains('mrd-cv')) return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
     const y = this.getAttribute('data-y');
     if (y === null) return new DOMRect(0, 0, 0, 0);
     const x = Number(this.getAttribute('data-x') ?? 20);
@@ -292,7 +294,7 @@ describe('Meridian, spec 023 step 2: overlays keep the look and stay off text', 
   const CARD = { left: 20, top: 300, right: 320, bottom: 500 };
   const cardHtml = `<div data-y="300" data-h="200" style="background-color: rgb(200, 30, 40)"><p>Voice Match 82</p></div>`;
 
-  it('1.6 the reticle draws no text while it is locked (ruler off, as useMeridian starts it)', async () => {
+  it('1.6 the reticle draws no text while it is locked (ruler off here, so any text would be the reticle\'s)', async () => {
     const Meridian = await loadMeridian();
     const root = page(cardHtml);
     const instance = Meridian.init({ root, ruler: false })!;
@@ -509,6 +511,220 @@ describe('Meridian, spec 023 step 3a: silk springs settle fast, without overshoo
       const peak = after.indexOf(Math.max(...after));
       after.slice(peak).forEach((v, i, rest) => { if (i > 0) expect(v).toBeLessThanOrEqual(rest[i - 1] + 0.01); });
     }
+    instance.destroy();
+  });
+});
+
+describe('Meridian, spec 023 step 4: the ruler returns where there is room', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    stubBrowser();
+    // a scrollable page, so the ruler has a position to show
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 6000 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    restoreBrowser();
+    delete (document.documentElement as unknown as Record<string, unknown>).scrollHeight;
+    delete (document.documentElement as unknown as Record<string, unknown>).clientWidth;
+  });
+
+  it('1.5 rulerMode: off on narrow screens or a thin gutter, ticks in a medium gutter, full with a capped caret', async () => {
+    const { rulerMode } = await import('./meridian');
+    expect(rulerMode(375, 500).mode).toBe('off');
+    expect(rulerMode(620, 500).mode).toBe('off');
+    expect(rulerMode(1280, 64)).toEqual({ mode: 'ticks', cap: 0 });
+    expect(rulerMode(1440, 144)).toEqual({ mode: 'full', cap: 40 });
+    expect(rulerMode(1440, 110)).toEqual({ mode: 'full', cap: 6 });
+    expect(rulerMode(1280, 30).mode).toBe('off');
+    // the boundaries
+    expect(rulerMode(640, 104).mode).toBe('full');
+    expect(rulerMode(1280, 103).mode).toBe('ticks');
+    expect(rulerMode(1280, 40).mode).toBe('ticks');
+    expect(rulerMode(639, 400).mode).toBe('off');
+  });
+
+  /** Scrolls down at about 1200 px/s for 200 ms, which shows the ruler. */
+  function scrollSome() {
+    for (let i = 0; i < 12; i++) { scrollY += 20; document.dispatchEvent(new Event('scroll')); runFrames(16); }
+  }
+  const content = (right: number) =>
+    `<p data-x="20" data-w="${right - 20}" data-y="200" data-h="40">Text</p><p data-x="20" data-w="${right - 20}" data-y="420" data-h="40">More</p>`;
+
+  function setWidth(w: number) { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); }
+
+  it('draws the full ruler, readout included, in a wide gutter, and never on the content', async () => {
+    setWidth(1440);
+    const Meridian = await loadMeridian();
+    const root = page(content(1200)); // gutter 240
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    scrollSome();
+
+    const texts = draws.filter((d) => d.fn === 'fillText');
+    expect(texts.length).toBeGreaterThan(0);
+    // right-aligned readout: its right edge is at VW - 40 - caret growth (at most 40)
+    for (const { args } of texts) expect(args[1]).toBeGreaterThanOrEqual(1440 - 40 - 40);
+    for (const { fn, args: [x, , w] } of draws) {
+      if (fn === 'fillRect') expect(x + (w ?? 0)).toBeGreaterThan(1200);
+    }
+    instance.destroy();
+  });
+
+  it('draws ticks only, no numbers, in a medium gutter', async () => {
+    setWidth(1280);
+    const Meridian = await loadMeridian();
+    const root = page(content(1216)); // gutter 64
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    scrollSome();
+
+    expect(draws.some((d) => d.fn === 'fillRect' && d.args[0] >= 1216)).toBe(true);
+    expect(draws.filter((d) => d.fn === 'fillText')).toEqual([]);
+    instance.destroy();
+  });
+
+  it.each([[375, 355], [620, 400], [1280, 1260]])('draws no ruler at %i px wide (content to %i px)', async (vw, right) => {
+    setWidth(vw);
+    const Meridian = await loadMeridian();
+    const root = page(content(right));
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    scrollSome();
+
+    expect(draws.filter((d) => d.fn === 'fillText' || d.fn === 'fillRect')).toEqual([]);
+    instance.destroy();
+  });
+
+  // A classic scrollbar: innerWidth 1280 includes it, the page's client width (1265) does not.
+  it.each([1201, 1170])('measures against the client width, not under the scrollbar (content to %i px → ticks)', async (right) => {
+    setWidth(1280);
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 1265 });
+    const Meridian = await loadMeridian();
+    const root = page(content(right)); // gutter 64 / 95 against 1265 (79 / 110 against 1280: 1170 would be "full")
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    scrollSome();
+
+    const rects = draws.filter((d) => d.fn === 'fillRect');
+    expect(rects.length).toBeGreaterThan(0);
+    for (const { args: [x, , w] } of rects) {
+      expect(x + w).toBeLessThanOrEqual(1265 - 16); // anchored 16 px inside the client width, clear of the scrollbar
+      expect(x).toBeGreaterThanOrEqual(right); // nothing on the content
+    }
+    expect(draws.filter((d) => d.fn === 'fillText')).toEqual([]); // ticks only
+    instance.destroy();
+  });
+
+  it('keeps the ruler off a full-width ignored strip (a marquee) without switching the ruler off', async () => {
+    setWidth(1440);
+    const Meridian = await loadMeridian();
+    const root = page(
+      content(1200) +
+      `<div data-meridian-ignore data-x="0" data-w="1440" data-y="640" data-h="60">` +
+      `<span data-x="1300" data-y="660" data-w="120" data-h="20">LinkedIn</span></div>`,
+    );
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    scrollSome();
+    // one frame, compared with where the strip is in that frame (inside the ruler's band, 232-568)
+    draws = [];
+    scrollY += 20; document.dispatchEvent(new Event('scroll')); runFrames(16);
+
+    const strip = root.children[2].getBoundingClientRect();
+    expect(strip.top).toBeLessThan(568);
+    expect(strip.bottom).toBeGreaterThan(232);
+    const inside = draws.filter(({ fn, args: [x, y, w, h] }) =>
+      (fn === 'fillRect' && x < strip.right && x + w > strip.left && y < strip.bottom && y + h > strip.top) ||
+      ((fn === 'moveTo' || fn === 'lineTo') && x > strip.left && x < strip.right && y > strip.top && y < strip.bottom) ||
+      (fn === 'fillText' && x - 60 < strip.right && x > strip.left && y - 12 < strip.bottom && y + 4 > strip.top));
+    expect(inside).toEqual([]);
+    // the strip did not count as content: the ruler is still on and draws above and below it
+    expect(draws.some((d) => d.fn === 'fillRect' && (d.args[1] < strip.top || d.args[1] >= strip.bottom))).toBe(true);
+    instance.destroy();
+  });
+
+  it('does not treat its own canvas as an obstacle when the root is <body>', async () => {
+    setWidth(1440);
+    const Meridian = await loadMeridian();
+    page(content(1200));
+    const instance = Meridian.init({ root: document.body, reticle: false })!;
+    expect(document.querySelector('canvas.mrd-cv')?.parentElement).toBe(document.body);
+    runFrames(100);
+    scrollSome();
+
+    expect(draws.some((d) => d.fn === 'fillRect' && d.args[0] >= 1200)).toBe(true); // ticks
+    expect(draws.some((d) => d.fn === 'fillText')).toBe(true); // full mode readout
+    instance.destroy();
+  });
+
+  it('treats a jump of most of a screen in one frame (tab switch, route change) as a jump, not motion', async () => {
+    setWidth(1440);
+    scrollY = 3000; // the page starts scrolled down
+    const Meridian = await loadMeridian();
+    const root = page(content(1200));
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(1500); // idle: the ruler is asleep
+    draws = [];
+
+    scrollTo(0); // e.g. a tab switch puts the page back at the top in one frame
+    let peak = 0;
+    for (let i = 0; i < 20; i++) { runFrames(16); peak = Math.max(peak, Math.abs(instance.velocity)); }
+
+    expect(peak).toBe(0); // no huge PX/S
+    expect(draws.filter((d) => d.fn === 'fillText' || d.fn === 'fillRect')).toEqual([]); // the ruler stays asleep
+
+    // a real scroll afterwards still wakes it
+    scrollSome();
+    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true);
+    instance.destroy();
+  });
+
+  it('keeps the ruler clear of text by one frame of scroll travel (the canvas lags the scrolled page by a frame)', async () => {
+    setWidth(1440);
+    const Meridian = await loadMeridian();
+    const root = page(content(1200) + `<div data-meridian-ignore data-x="0" data-w="1440" data-y="700" data-h="48"><span>LinkedIn</span></div>`);
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    // scroll at 30 px per frame (about 1900 px/s)
+    for (let i = 0; i < 10; i++) { scrollY += 30; document.dispatchEvent(new Event('scroll')); runFrames(16); }
+    draws = [];
+    scrollY += 30; document.dispatchEvent(new Event('scroll')); runFrames(16);
+
+    // the strip as it may be painted one frame later: 30 px further up the screen, or where it is now
+    const s = root.children[2].getBoundingClientRect();
+    const zone = { left: s.left, right: s.right, top: s.top - 30, bottom: s.bottom };
+    expect(zone.top).toBeLessThan(568); // inside the ruler's band
+    const near = draws.filter(({ fn, args: [x, y, w, h] }) =>
+      (fn === 'fillRect' && x < zone.right && x + w > zone.left && y < zone.bottom && y + h > zone.top) ||
+      (fn === 'fillText' && y - 12 < zone.bottom && y + 4 > zone.top));
+    expect(near).toEqual([]);
+    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the rest of the tape still draws
+    instance.destroy();
+  });
+
+  it('skips any tick, caret or readout that would land on content the gutter estimate missed', async () => {
+    setWidth(1440);
+    const Meridian = await loadMeridian();
+    const root = page(content(1200));
+    const instance = Meridian.init({ root, reticle: false })!;
+    runFrames(100);
+    // a panel widens into the gutter after the last measurement (no resize or rescan yet)
+    const wide = root.children[1];
+    wide.setAttribute('data-w', String(1430 - 20));
+    wide.setAttribute('data-h', '200'); // overlaps part of the ruler's band (232-568) after the scroll
+    scrollSome();
+    // compare one frame's drawing with where the panel is in that frame
+    draws = [];
+    scrollY += 20; document.dispatchEvent(new Event('scroll')); runFrames(16);
+
+    const r = wide.getBoundingClientRect();
+    const inside = draws.filter(({ fn, args: [x, y, w, h] }) =>
+      (fn === 'fillRect' && x < r.right && x + w > r.left && y < r.bottom && y + h > r.top) ||
+      ((fn === 'moveTo' || fn === 'lineTo') && x > r.left && x < r.right && y > r.top && y < r.bottom) ||
+      (fn === 'fillText' && x - 60 < r.right && x > r.left && y - 12 < r.bottom && y + 4 > r.top));
+    expect(inside).toEqual([]);
+    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the rest of the tape still draws
     instance.destroy();
   });
 });

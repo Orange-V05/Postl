@@ -31,9 +31,23 @@ export interface MeridianInstance {
   destroy(): void;
 }
 
+/** Where the tape ruler may draw; `cap` is how far (px) the caret may grow with speed in full mode. */
+export interface RulerFit {
+  mode: 'full' | 'ticks' | 'off';
+  cap: number;
+}
+
+/**
+ * `contentWidth` is the scroller's visible content width (its clientWidth, i.e. without a classic
+ * scrollbar); `gutter` is the free room between the rightmost content and that edge.
+ * full: gutter >= 104 (cap = min(40, gutter - 104)); ticks: 40-103; off: gutter < 40 or contentWidth < 640.
+ */
+export function rulerMode(contentWidth: number, gutter: number): RulerFit;
+
 declare const Meridian: {
   readonly version: string;
   readonly defaults: MeridianOptions;
+  rulerMode(contentWidth: number, gutter: number): RulerFit;
   readonly instance: MeridianInstance | null;
   init(opts?: MeridianOptions): MeridianInstance | null;
 };
