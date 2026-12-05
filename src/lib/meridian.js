@@ -759,17 +759,30 @@ const Meridian = (function () {
     // skipped when they would land on another legible element: a revealed atom
     // (fresh rects from the frame) or a control / label / link that Meridian
     // leaves alone (rects cached in page coordinates at init, rescan, resize and
-    // load, so the frame adds no layout reads).
+    // load, so the frame adds no layout reads). Controls inside a fixed or sticky
+    // box (a navbar) don't move with the scroll, so they are kept in viewport
+    // coordinates instead.
     var OBSTACLES = 'button,input,select,textarea,label,a[href],[role=combobox],[role=tab]';
     var obstacles = [];
     function cacheObstacles() {
       obstacles = [];
       if (!hctx) return;
-      var pos = scrollPosOf(scroller), found = root.querySelectorAll(OBSTACLES);
+      var pos = scrollPosOf(scroller), found = root.querySelectorAll(OBSTACLES), memo = new Map();
+      function pinnedBox(el) {                       // el or an ancestor is fixed, or sticky and stuck
+        if (!el || el === doc.body || el === html || el.nodeType !== 1) return false;
+        if (memo.has(el)) return memo.get(el);
+        var cs = getComputedStyle(el), ps = cs.position;
+        // sticky only stays put while stuck (its top sits at its `top` offset); otherwise it scrolls with the page
+        var stuck = ps === 'sticky' && Math.abs(el.getBoundingClientRect().top - parseFloat(cs.top)) < 1;
+        var res = ps === 'fixed' || stuck || pinnedBox(el.parentElement);
+        memo.set(el, res);
+        return res;
+      }
       for (var i = 0; i < found.length && obstacles.length < 600; i++) {
         var r = found[i].getBoundingClientRect();
         if (r.width < 1 || r.height < 1) continue;
-        obstacles.push({ el: found[i], l: r.left, r: r.right, t: r.top + pos, b: r.bottom + pos });
+        var pinned = pinnedBox(found[i]), off = pinned ? 0 : pos;
+        obstacles.push({ el: found[i], l: r.left, r: r.right, t: r.top + off, b: r.bottom + off, pinned: pinned });
       }
     }
     function related(a, b) { return a === b || a.contains(b) || b.contains(a); }
@@ -783,7 +796,7 @@ const Meridian = (function () {
         if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top && !related(self.el, b.el)) return true;
       }
       for (i = 0; i < obstacles.length; i++) {
-        var ob = obstacles[i], top = ob.t - pos, bot = ob.b - pos;
+        var ob = obstacles[i], shift = ob.pinned ? 0 : pos, top = ob.t - shift, bot = ob.b - shift;
         if (x0 < ob.r && x1 > ob.l && y0 < bot && y1 > top && !related(self.el, ob.el)) return true;
       }
       return false;

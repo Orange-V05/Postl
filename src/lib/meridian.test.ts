@@ -99,7 +99,9 @@ function stubBrowser({ reduced = false } = {}) {
     if (y === null) return new DOMRect(0, 0, 0, 0);
     const x = Number(this.getAttribute('data-x') ?? 20);
     const w = Number(this.getAttribute('data-w') ?? 300);
-    return new DOMRect(x, Number(y) - scrollY, w, Number(this.getAttribute('data-h') ?? 40));
+    // data-fixed: a position: fixed element stays put in the viewport while the page scrolls
+    const shift = this.hasAttribute('data-fixed') ? 0 : scrollY;
+    return new DOMRect(x, Number(y) - shift, w, Number(this.getAttribute('data-h') ?? 40));
   };
 }
 
@@ -378,6 +380,40 @@ describe('Meridian, spec 023 step 2: overlays keep the look and stay off text', 
 
     expect(draws.some((d) => d.fn === 'fillRect')).toBe(true);
     expect(drawsInside({ left: 20, top: 508, right: 140, bottom: 544 })).toEqual([]);
+    instance.destroy();
+  });
+
+  it('keeps a fixed navbar control in viewport coordinates, so nothing is drawn on it after a scroll', async () => {
+    const Meridian = await loadMeridian();
+    const root = page(
+      `<nav style="position: fixed"><button data-fixed data-x="0" data-y="10" data-h="36" data-w="400">Menu</button></nav>` +
+      card(20, 1100, 'Arriving under the navbar'),
+    );
+    const instance = Meridian.init({ root, ruler: false, exclude: 'nav, button' })!;
+    runFrames(100);
+    draws = [];
+    scrollTo(1052); // the card's top is now 2 px below the fixed button (viewport 10-46)
+    runFrames(400);
+
+    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the arrival played
+    expect(drawsInside({ left: 0, top: 10, right: 400, bottom: 46 })).toEqual([]);
+    instance.destroy();
+  });
+
+  it('treats a sticky box that is not stuck as part of the page, so its ghost scrolls with it', async () => {
+    const Meridian = await loadMeridian();
+    const root = page(
+      `<div style="position: sticky; top: 0px" data-x="0" data-y="1000" data-h="36" data-w="400"><button data-x="0" data-y="1000" data-h="36" data-w="400">Filters</button></div>` +
+      card(20, 1038, 'Arriving under the sticky bar'),
+    );
+    const instance = Meridian.init({ root, ruler: false, exclude: 'button' })!;
+    runFrames(100);
+    draws = [];
+    scrollTo(950); // the button is at viewport 50-86 and the card's top 2 px below it
+    runFrames(400);
+
+    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the arrival played
+    expect(drawsInside({ left: 0, top: 50, right: 400, bottom: 86 })).toEqual([]);
     instance.destroy();
   });
 
