@@ -32,14 +32,20 @@ function runProbe(key: string, path: string) {
     const src = await (await win.fetch('/scripts/meridian-probe.js', { cache: 'no-store' })).text();
     (win as any).eval(src);
     const probe = (win as any).meridianProbe;
+    // The first scroll after a load pays one-off costs (module transforms after a file swap, first
+    // paints) on any version; run twice and keep the second, warm run. The cold run is kept for reference.
+    const cold = await probe.all();
+    win.scrollTo(0, 0);
+    await new Promise((res) => win.setTimeout(res, 800));
     const r = await probe.all();
-    const out: any = { valid: r.valid, reasons: r.reasons, vw: r.vw, vh: r.vh };
+    const out: any = { valid: r.valid, reasons: r.reasons, vw: r.vw, vh: r.vh, coldDroppedPct: cold.valid ? cold.scroll.frames.droppedPct : null };
     if (r.valid) {
       out.frames = r.scroll.frames;
       out.longTasks = r.scroll.longTasks;
       out.legible = r.scroll.arrivalToLegible;
       out.decode = r.scroll.decode;
-      out.ruler = { pixels: r.ruler.pixels, onRevealing: r.ruler.pixelsOnRevealing, hits: r.ruler.hits };
+      // paintedInBand shows whether the ruler drew at all (its mode); pixels counts what landed on text
+      out.ruler = { pixels: r.ruler.pixels, onRevealing: r.ruler.pixelsOnRevealing, hits: r.ruler.hits, paintedInBand: r.ruler.paintedPixelsInBand };
     }
     // An invalid run is recorded with its reasons and never compared; it does not stop the others.
     results[key] = out;
@@ -134,6 +140,11 @@ describe('Meridian probe (spec 023)', () => {
           ? { valid: true, frames: r.scroll.frames, longTasks: r.scroll.longTasks, legible: r.scroll.arrivalToLegible, decode: r.scroll.decode, ruler: { pixels: r.ruler.pixels, hits: r.ruler.hits } }
           : { valid: false, reasons: r.reasons };
       });
+    }
+    // Ruler widths on the Studio (spec 023 criterion 6).
+    for (const s of RULER_SIZES) {
+      cy.viewport(s.w, s.h);
+      runProbe(`studio-${s.name}`, '/dashboard');
     }
     for (const s of SIZES) {
       cy.viewport(s.w, s.h);
