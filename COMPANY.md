@@ -19,6 +19,7 @@ One identity for light and dark (decided 2026-12-04; replaces the earlier "don't
 - The Voice Match score dial is the signature visual element, wherever a voice score appears.
 - Meridian stays, with its look (decided 2026-12-05; replaces "remove its effects"): no replacement and no new scroll library. It is improved in place: smoother, less floaty scrolling from its own options; only transform and opacity animated; reveals that finish fast enough that text is readable as soon as it enters the screen (decode and stripe effects kept, shorter and lighter); its readout never overlaps panels at narrow widths; prefers-reduced-motion respected. Every change is compared before and after in the browser on desktop and mobile, and reverted if it gets worse.
 - The designer proposes two directions as screenshots in `STATUS.md`; the human picks one before the engineer builds it.
+- **POSTL's own palette and the striped logo stay** (decided 2026-12-06; the human did not pick A or B as they were). Velvet: crimson `#a3213f`, tangerine `#ff8f45`, gold `#e6b84e`. Harbour: sky `#8cc8ee`, sea green `#2fa58a`, lime `#d6f04c`. The designer reworks the direction that fits best around these exact colours and shows it again; where the bullets above conflict with the palette, the palette wins.
 
 ## The technology: the voice engine
 
@@ -28,8 +29,8 @@ Everything lives in `backend/src/services/voice/`. It is deterministic and makes
 |---|---|---|
 | **Voice profile** | Shipped | `compileVoice()` turns a brand's writing samples into a profile: 12 style features (sentence length, reading ease, line breaks, emoji, punctuation, pronouns, contractions, length, hashtags), signature words, and the brand's words to use and avoid. Compiled when a brand is saved (`POST /api/brands/:id/voice-profile`) and refreshed automatically when the samples change. |
 | **Voice Match** | Shipped | `scoreVoiceMatch()` scores a draft 0–100 against the profile and explains the three biggest differences ("Sentences run longer than yours (11 vs 6.6 words per sentence)"). Shown on every draft generated with a brand. |
-| **Critic loop** | Planned (M2) | When a draft scores below a threshold, the Voice Match notes become revision instructions for one more model pass. The user sees both scores. |
-| **Edit learning** | Planned (M3) | The user edits a draft before posting; POSTL keeps the posted version and learns from the difference, so the profile reflects how they actually publish. |
+| **Critic loop** | Planned (M4) | When a draft scores below a threshold, the Voice Match notes become revision instructions for one more model pass. The user sees both scores. |
+| **Edit learning** | Planned (M5) | The user edits a draft before posting; POSTL keeps the posted version and learns from the difference, so the profile reflects how they actually publish. |
 
 What the engine does **not** do: it measures style, not meaning, facts or quality, and it never predicts reach or engagement. Every screen that shows a score says this.
 
@@ -61,20 +62,24 @@ Guardrails for every milestone: nothing that works today breaks; every score say
 | **M0: Truthful screens** | Remove the result view's claims that predict engagement; fix the character counter; stop the topic defaulting to "tech"; make the result view follow the variant on screen; History and Repurpose label their scores. Operations: a startup check that does one real Firestore read and logs whether the key works; fix the backend `npm audit` findings (2 critical, 4 high) without breaking anything. | none |
 | **M1: Safe** (done = pushed) | Frontend `npm audit` critical/high fixed; Firestore rules proven owner-only with emulator tests; security headers and a Content Security Policy on Vercel; brand and campaign text treated as untrusted in prompts (prompt-injection hardening); per-user rate limits on AI routes; secret scanning and `npm audit` in CI; users can export and delete their own data (EU). | `dataControls` until it passes QA |
 | **M2: Voice first** | "Brand" becomes "Your Voice" everywhere users see it (multiple voices kept for people writing for clients); first-run onboarding: paste 3 posts → the voice profile appears → a first draft with Voice Match, within 2 minutes, no empty dashboards; Campaigns leave the navigation behind a flag (code and data kept); designed waits, empty states and errors that say what to do next; icon-button names, Escape closes menus; every screen works at 375 px. | `firstRun`, `campaigns` (off) |
-| **M3: New visual identity** | The identity in "Visual identity" above: two directions as screenshots in STATUS.md → the human picks → build it across the app in both themes; the Voice Match dial as the signature element; Meridian kept and restyled with it (its tuning happens in M2, spec 023). | none (a retheme can't be half on) |
-| **M4: Landing page** | Leads with voice, not "post everywhere": the hero scores a draft against a voice, live. | none |
-| **M5: Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
-| **M6: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
-| **M7: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
-| **M8: .timbre profiles** | Export a voice profile as `.timbre`, import one to create a voice, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
+| **M3: Retention** | Connect accounts and post or schedule: LinkedIn, Threads and Bluesky first (check X API pricing before committing to X; it may need the human's money). A weekly plan with reminders, replacing Campaigns. An idea inbox. | one flag per feature |
+| **M4: Critic loop** | One optional revision pass when Voice Match is below 70; both scores shown; counts as one generation for quota. Build `voice-eval.mjs` first and record the G1 baseline. | `criticLoop` |
+| **M5: Edit learning** | "Edit before posting" in the result view; save `postedContent`; posted texts feed the voice profile as weighted samples; avoided words learned from deletions. | `editLearning` |
+| **New visual identity** | The identity in "Visual identity" above, around POSTL's own palette and striped logo: the designer's reworked direction → the human picks → build it across the app in both themes; the Voice Match dial as the signature element; Meridian kept and restyled with it. Scheduled once the human has picked. | none (a retheme can't be half on) |
+| **Landing page** | Leads with voice, not "post everywhere": the hero scores a draft against a voice, live. After the identity. | none |
+| **Voice Check page** | Public `/voice-check` route: paste samples and a draft, see Voice Match and notes. An unauthenticated, rate-limited endpoint that stores nothing. | `voiceCheck` |
+| **.timbre profiles** | Export a voice profile as `.timbre`, import one to create a voice, use one on the Voice Check page. Versioned schema with a validator. | `timbre` |
 
-**Later roadmap, in this order (not being built yet):**
-1. Connect accounts and post or schedule: LinkedIn, Threads and Bluesky first. Check X API pricing before committing to X (it may need the human's money).
-2. A weekly plan with reminders, replacing Campaigns.
-3. An idea inbox.
-4. Visible voice growth over time.
-5. Performance learning from connected accounts (only once accounts are connected, and only from real account data — never predicted).
-6. A browser extension with Voice Match in the composer.
+**Add soon (alongside M3, each its own spec):**
+1. A faster model for the first-run draft. Tell the human the cost before enabling anything paid.
+2. Privacy-friendly analytics hosted in the EU, with consent, measuring sign-up → first draft and 7-day return. Choosing and creating the account is the human's (accounts, possibly money).
+3. Error tracking (frontend and backend), with personal data scrubbed. Same account rule.
+4. A privacy policy, terms of service and an AI-provider disclosure page: drafted by us, marked for legal review, published only after the human's lawyer approves.
+
+**Later roadmap (not being built yet):**
+1. Visible voice growth over time.
+2. Performance learning from connected accounts (only once accounts are connected, and only from real account data — never predicted).
+3. A browser extension with Voice Match in the composer.
 
 Also later: per-platform voice profiles, team voices.
 
@@ -109,6 +114,7 @@ Big new features ship off by default and are turned on only after qa-user and re
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-06 | Push the finished M2 cycles now (mid-milestone). Keep POSTL's palette (Velvet, Harbour) and striped logo; the designer reworks one direction around them. After M2 comes M3 Retention (accounts and posting/scheduling on LinkedIn, Threads, Bluesky; weekly plan with reminders; idea inbox), then the critic loop and edit learning. Add soon: a faster first-run model (cost first), EU analytics with consent, error tracking, and legal pages drafted for legal review. | The human's priorities. |
 | 2026-12-03 | The voice engine stays deterministic, with no model calls. | Free to run on every draft, explainable, testable, and safe for the no-sign-in Voice Check page. |
 | 2026-12-03 | The voice profile is never sent to the model; only the brand's text fields are. | The profile is for measuring. Keeping it out of the prompt keeps the score an independent check. |
 | 2026-12-03 | Voice Match appears only on drafts generated with a brand that has writing samples. | Without samples there is nothing honest to compare against. Unbranded drafts stay exactly as before. |
