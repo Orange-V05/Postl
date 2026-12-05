@@ -46,6 +46,46 @@ function runProbe(key: string, path: string) {
   });
 }
 
+// Settle after real wheel input: `notches` wheel events of 100 px, 30 ms apart, sent through the
+// browser's debugger protocol (trusted input, so native and smooth modes both move), from near the top.
+// Use a page with no endless animations (the Studio): Landing's marquee and floating cards never rest.
+function settle(key: string, path: string, notches = 1) {
+  cy.visit(path);
+  cy.wait(2500);
+  cy.window().then({ timeout: 30000 }, async (win) => {
+    const src = await (await win.fetch('/scripts/meridian-probe.js', { cache: 'no-store' })).text();
+    (win as any).eval(src);
+    win.scrollTo(0, 100);
+    await new Promise((r) => win.setTimeout(r, 1200));
+    (win as any).meridianProbe.settleRun();
+  });
+  cy.window().then((win) => {
+    // The app runs in an iframe of the Cypress runner, possibly scaled; convert to top-level pixels.
+    const frame = (cy as any).state('$autIframe')[0] as HTMLIFrameElement;
+    const fr = frame.getBoundingClientRect();
+    const scale = fr.width / win.innerWidth;
+    const x = fr.left + (win.innerWidth / 2) * scale;
+    const y = fr.top + (win.innerHeight / 2) * scale;
+    const startY = win.scrollY;
+    cy.wrap(startY, { log: false }).as('startY');
+    for (let i = 0; i < notches; i++) {
+      cy.wrap(null, { log: false }).then(() =>
+        Cypress.automation('remote:debugger:protocol', {
+          command: 'Input.dispatchMouseEvent',
+          params: { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 100 },
+        }),
+      );
+      cy.wait(30, { log: false });
+    }
+  });
+  cy.get<number>('@startY').then((startY) => {
+    cy.window().then({ timeout: 30000 }, async (win) => {
+      const r = await (win as any).meridianProbe.result();
+      results[key] = { ...r, scrolledPx: Math.round(win.scrollY - startY) };
+    });
+  });
+}
+
 function hidden(key: string, path: string, action: (win: Window) => void) {
   cy.visit(path);
   cy.wait(2500);
@@ -94,6 +134,10 @@ describe('Meridian probe (spec 023)', () => {
           ? { valid: true, frames: r.scroll.frames, longTasks: r.scroll.longTasks, legible: r.scroll.arrivalToLegible, decode: r.scroll.decode, ruler: { pixels: r.ruler.pixels, hits: r.ruler.hits } }
           : { valid: false, reasons: r.reasons };
       });
+    }
+    for (const s of SIZES) {
+      cy.viewport(s.w, s.h);
+      settle(`settle-studio-${s.name}`, '/dashboard');
     }
     cy.viewport(1280, 800);
     // Hidden on screen: a tab switch Studio -> Library -> Studio, and a route change.
