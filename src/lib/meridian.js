@@ -303,7 +303,7 @@ const Meridian = (function () {
       var cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') return REJECT;
       if (cs.position === 'fixed' || cs.position === 'sticky') return REJECT;
-      if (parseFloat(cs.opacity) < 0.05) return REJECT;
+      if (parseFloat(cs.opacity) < 0.05) { faint.push(el); return REJECT; }   // fading in later (whileInView): an obstacle until registered
       if (cs.display === 'contents') return SKIP;
 
       var r = el.getBoundingClientRect();
@@ -359,8 +359,13 @@ const Meridian = (function () {
       return true;
     }
 
+    // Elements skipped only because they are (still) invisible: page scripts often fade content in
+    // (Framer Motion whileInView), and the next rescan registers it a few hundred ms later. Until then
+    // they are cached as obstacles, so no bracket or reticle lands on text Meridian hasn't seen yet.
+    var faint = [];
     function scan() {
       var vw = window.innerWidth, vh = window.innerHeight, found = [];
+      faint = [];
       (function visit(parent) {
         for (var c = parent.firstElementChild; c; c = c.nextElementSibling) {
           if (registry.has(c)) continue;
@@ -415,6 +420,13 @@ const Meridian = (function () {
           if (a.kind === 'cipher') splitChars(a);
           applyState(a, 0, 0, 0, 1, 0, 0);
         }
+      }
+      // Near the viewport (the observer's 20% margin): visible from now on, without waiting for the
+      // IntersectionObserver's first report. A frame or two after a rescan, a new atom is then already
+      // a neighbour the reticle and brackets keep clear of (and at init this replaces a separate pass).
+      var vr = r || el.getBoundingClientRect(), vh1 = window.innerHeight;
+      if (vr.bottom > -vh1 * 0.2 && vr.top < vh1 * 1.2 && vr.width + vr.height > 0) {
+        visible.add(a); el.setAttribute('data-mrd-live', '');
       }
       io && io.observe(el);
       return a;
@@ -852,6 +864,14 @@ const Meridian = (function () {
         var pinned = pinnedBox(found[i]), off = pinned ? 0 : pos;
         obstacles.push({ el: found[i], l: r.left, r: r.right, t: r.top + off, b: r.bottom + off, pinned: pinned });
       }
+      // not-yet-registered content that is fading in (see `faint`); it never counts toward the gutter
+      for (var f = 0; f < faint.length && obstacles.length < 600; f++) {
+        if (!faint[f].isConnected || registry.has(faint[f])) continue;
+        var fr = faint[f].getBoundingClientRect();
+        if (fr.width < 1 || fr.height < 1) continue;
+        var fpin = pinnedBox(faint[f]), foff = fpin ? 0 : pos;
+        obstacles.push({ el: faint[f], l: fr.left, r: fr.right, t: fr.top + foff, b: fr.bottom + foff, pinned: fpin, faint: true });
+      }
       measureGutter();
     }
 
@@ -878,7 +898,7 @@ const Meridian = (function () {
       for (i = 0; i < obstacles.length; i++) {
         var ob = obstacles[i];
         if (ob.pinned && (ob.b <= band.top || ob.t >= band.bottom)) continue;
-        if (ob.fullBleed) continue;
+        if (ob.fullBleed || ob.faint) continue;
         if (ob.r > right) right = ob.r;
       }
       edgeX = Math.min(VW, contentEdge());
@@ -887,11 +907,15 @@ const Meridian = (function () {
     }
     // `a` may be null (the ruler belongs to no element): then nothing is related
     function related(a, b) { return !!a && (a === b || a.contains(b) || b.contains(a)); }
+    // Text keeps ROOM px of clear space around it: a frame drawn right next to a label reads as on it
+    // (the probe's legibility check pads text boxes by the same 4 px). The ruler adds its own margin.
+    var ROOM = 4;
     function hitsLegible(self, x0, y0, x1, y1, list, rects, pos) {
       var i, r;
+      if (self) { x0 -= ROOM; y0 -= ROOM; x1 += ROOM; y1 += ROOM; }
       for (i = 0; i < list.length; i++) {
         var b = list[i];
-        if (b === self || !b.revealed) continue;
+        if (b === self || !(b.revealed || b.prog >= 0.5)) continue;   // legible, or nearly (still arriving)
         r = rects[i];
         if (r.width === 0 && r.height === 0) continue;
         if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top && !related(self && self.el, b.el)) return true;
@@ -911,8 +935,11 @@ const Meridian = (function () {
       if (y > VH || y + h < 0) return;
       var kind = a.kind;
 
+      // room for a graphic: no legible neighbour within it, allowing for one frame of scroll lag
+      function room(x0, y0, x1, y1) { return !hitsLegible(a, x0, y0 - lagUp, x1, y1 + lagDown, list, rects, pos); }
+
       if (kind === 'line') {
-        if (hitsLegible(a, x - 3, y + h / 2 - 2, x + w + 3, y + h / 2 + 2, list, rects, pos)) return;
+        if (!room(x - 3, y + h / 2 - 2, x + w + 3, y + h / 2 + 2)) return;
         var cx = x + w / 2, half = (w / 2), glow = 1 - smoothstep(0.7, 1, p);
         ctx.fillStyle = rgba(pal.a, 0.9 * glow);
         ctx.fillRect(cx - half - 2, y + h / 2 - 1.5, 3, 3);
@@ -925,16 +952,24 @@ const Meridian = (function () {
       var fade = 1 - smoothstep(0.82, 1, p);
       var alpha = smoothstep(0, 0.06, p) * fade;
       if (alpha <= 0.01) return;
-      var inflate = 4 + (1 - lockIn) * 22;
+      // brackets settle 6 px outside the box: clear of the element's own text (and its 4 px of room)
+      var inflate = 6 + (1 - lockIn) * 20;
       var len = clamp(Math.min(w, h) * 0.14, 6, 18);
       // brackets only where there is room: none if they would land on a legible neighbour
-      if (!hitsLegible(a, x - inflate - 1, y - inflate - 1, x + w + inflate + 1, y + h + inflate + 1, list, rects, pos)) {
+      if (room(x - inflate - 1, y - inflate - 1, x + w + inflate + 1, y + h + inflate + 1)) {
         brackets(ctx, x - inflate, y - inflate, w + inflate * 2, h + inflate * 2, len, rgba(pal.a, 0.85 * alpha));
       }
 
       if (kind === 'cipher') return;
 
-      if (s > 0.001 && s < 0.999) {
+      // Scanlines, afterglow and beam are drawn inside the element's own box, so they must be gone
+      // before the element is legible: it fades in with the beam (opacity = s) and reads as legible
+      // from 0.8, so they fade out between s = 0.45 and 0.6 (one frame of s, up to ~0.17, to spare:
+      // the canvas can be a frame behind). They are also skipped when the box overlaps a legible
+      // neighbour (a backdrop card behind a call to action).
+      var inA = alpha * (1 - smoothstep(0.45, 0.6, s));
+      if (s > 0.001 && inA > 0.01 && room(x, y, x + w, y + h)) {
+        alpha = inA;
         var by = y + s * h;
         // unprinted region: scanlines
         ctx.globalAlpha = 0.55 * alpha;
@@ -951,7 +986,7 @@ const Meridian = (function () {
         ctx.fillStyle = rgba(pal.b, 0.55 * alpha);
         ctx.fillRect(x, by + 1.5, w, 1);
         ctx.fillStyle = rgba(pal.a, 0.95 * alpha);
-        if (hitsLegible(a, x - 14, by - 2, x + w + 14, by + 2, list, rects, pos)) {
+        if (!room(x - 14, by - 2, x + w + 14, by + 2)) {
           ctx.fillRect(x, by - 0.5, w, 1);              // no room at the sides: the beam stays in its own box
         } else {
           ctx.fillRect(x - 10, by - 0.5, w + 20, 1);
@@ -993,7 +1028,9 @@ const Meridian = (function () {
           ret.last = best;
           ret.lockT = t;
           ret.pal = best.pal;
-          if (ret.alpha < 0.05) { ret.x = bestR.left - 30; ret.y = bestR.top - 30; ret.w = bestR.width + 60; ret.h = bestR.height + 60; }
+          // always lock in from outside the new target (never slide across it from the last one,
+          // which would draw over its text)
+          ret.x = bestR.left - 30; ret.y = bestR.top - 30; ret.w = bestR.width + 60; ret.h = bestR.height + 60;
         }
         ret.target = best;
       }
@@ -1029,6 +1066,9 @@ const Meridian = (function () {
     // Drawn only where there is room (rulerMode): full, ticks only, or off. As a safety net for
     // a wrong gutter estimate, any tick, caret or readout that would land on legible content is skipped.
     var tape = { alpha: 0, lastActive: 0, pal: PALS[1] }, frameTravel = 0;
+    // The canvas shows this frame's drawing while the compositor may already have scrolled the page
+    // further: scrolling down, graphics appear up to one frame of travel below where the content is.
+    var lagUp = 0, lagDown = 0;
     var READOUT_W = 60;                                   // widest readout ("9999 PX/S") at 9.5 px mono
     function updateRuler(dt, t, pos, max, list, rects) {
       if (!o.ruler || !hctx || max <= 0 || rulerFit.mode === 'off') return false;
@@ -1194,6 +1234,8 @@ const Meridian = (function () {
       lastPos = pos;
       vel += (raw - vel) * (1 - Math.exp(-dt / 0.075));
       if (Math.abs(vel) < 0.5 && raw === 0) vel = 0;
+      var lagPx = Math.min(60, Math.max(Math.abs(vel) * dt, frameTravel));
+      lagDown = vel > 0 ? lagPx : 0; lagUp = vel < 0 ? lagPx : 0;
       if (Math.abs(vel) > 1) busy = true;
       var wTarget = clamp(Math.abs(vel) / 2400, 0, 1);
       warpVel += (WSTIFF * (wTarget - warpAmt) - WDAMP * warpVel) * dt;
@@ -1267,6 +1309,8 @@ const Meridian = (function () {
             p = clamp((t - a.rStart) / (a.dur || 1000), 0, 1);
             if (p >= 1) a.revealed = true;
           }
+          // how far it has arrived: from 0.5 it is nearly legible and counts as a neighbour (hitsLegible)
+          a.prog = a.kind === 'cipher' ? (a.revealed ? 1 : 0) : p;
           if (hctx && o.hud && p > 0 && p < 1) { drawArrival(a, r, p, t, list, rects, pos); hudDirty = true; }
         }
 
@@ -1394,14 +1438,7 @@ const Meridian = (function () {
 
     // ── start ───────────────────────────────────────────
 
-    scan().forEach(function (spec) { register(spec, false); });
-    var vh0 = window.innerHeight;
-    atoms.forEach(function (a) {
-      var r = a.el.getBoundingClientRect();
-      if (r.bottom > -vh0 * 0.2 && r.top < vh0 * 1.2 && r.width + r.height > 0) {
-        visible.add(a); a.el.setAttribute('data-mrd-live', '');
-      }
-    });
+    scan().forEach(function (spec) { register(spec, false); });   // register() also marks atoms near the viewport visible
     if (mo) mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
 
     function listen(target, type, fn, opts) {

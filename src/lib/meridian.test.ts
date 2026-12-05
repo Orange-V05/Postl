@@ -41,7 +41,10 @@ function fakeContext() {
   });
 }
 
-function stubBrowser({ reduced = false } = {}) {
+let ioSilent = false;
+
+function stubBrowser({ reduced = false, silentObserver = false } = {}) {
+  ioSilent = silentObserver;
   keyframes = [];
   draws = [];
   rafQueue = [];
@@ -79,6 +82,7 @@ function stubBrowser({ reduced = false } = {}) {
   class FakeIntersectionObserver {
     constructor(private cb: IntersectionObserverCallback) {}
     observe(target: Element) {
+      if (ioSilent) return; // a real observer reports asynchronously, a frame or more later
       this.cb([{ target, isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
     }
     unobserve() {}
@@ -407,7 +411,8 @@ describe('Meridian, spec 023 step 2: overlays keep the look and stay off text', 
     scrollTo(1052); // the card's top is now 2 px below the fixed button (viewport 10-46)
     runFrames(400);
 
-    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the arrival played
+    // the arrival played (the card is fully shown); with no room next to the button, nothing is drawn on it
+    expect(opacitiesOf(root.children[1]).at(-1)).toBeGreaterThan(0.9); // (depth fades the top edge slightly)
     expect(drawsInside({ left: 0, top: 10, right: 400, bottom: 46 })).toEqual([]);
     instance.destroy();
   });
@@ -424,8 +429,94 @@ describe('Meridian, spec 023 step 2: overlays keep the look and stay off text', 
     scrollTo(950); // the button is at viewport 50-86 and the card's top 2 px below it
     runFrames(400);
 
-    expect(draws.some((d) => d.fn === 'fillRect')).toBe(true); // the arrival played
+    expect(opacitiesOf(root.children[1]).at(-1)).toBeGreaterThan(0.9); // the arrival played
     expect(drawsInside({ left: 0, top: 50, right: 400, bottom: 86 })).toEqual([]);
+    instance.destroy();
+  });
+
+  // Step 2.3 follow-up: nothing drawn on text that is legible, or nearly, or not yet known to Meridian.
+  it('stops drawing scanlines and beam inside an arriving element before it reads as legible', async () => {
+    const Meridian = await loadMeridian();
+    const root = page(`<p data-y="40">Top</p>${card(20, 900, 'Arriving card')}`);
+    const instance = Meridian.init({ root, ruler: false, reticle: false })!;
+    const el = root.children[1];
+    runFrames(100);
+    el.setAttribute('data-y', '300'); // into view with no scroll speed: the reveal plays at full length
+    document.dispatchEvent(new Event('scroll'));
+    const box = { left: 20, top: 300, right: 320, bottom: 500 };
+    let sawInBox = false;
+    for (let i = 0; i < 25; i++) {
+      draws = [];
+      const before = keyframes.length;
+      runFrames(16);
+      const op = keyframes.slice(before).filter((k) => k.el === el && 'opacity' in k.frame).map((k) => 1 + Number(k.frame.opacity)).at(-1);
+      const inBox = drawsInside(box).length > 0;
+      sawInBox ||= inBox;
+      if (op !== undefined && op >= 0.6) expect(inBox).toBe(false); // from 0.6 opacity on, nothing inside it
+    }
+    expect(sawInBox).toBe(true); // the scan look is still there early in the reveal
+    instance.destroy();
+  });
+
+  it('keeps 4 px of room: the reticle does not lock when text sits just outside its frame', async () => {
+    const Meridian = await loadMeridian();
+    // the reticle frame is 9 px out (+1 px stroke); a button 12 px below the card is within 4 px of it
+    const root = page(card(20, 300, 'Card') + `<button data-x="20" data-y="512" data-h="30" data-w="120">Next</button>`);
+    const instance = Meridian.init({ root, ruler: false, exclude: 'button' })!;
+    runFrames(1200);
+    expect(draws.filter((d) => d.fn === 'stroke')).toEqual([]);
+    instance.destroy();
+  });
+
+  it('rescans by itself when the page adds content (MutationObserver), no refresh() needed', async () => {
+    const Meridian = await loadMeridian();
+    const root = page(card(20, 300, 'Card'));
+    const instance = Meridian.init({ root, ruler: false })!;
+    const late = document.createElement('p');
+    late.textContent = 'Loaded later';
+    for (const [k, v] of [['data-x', '20'], ['data-y', '600'], ['data-w', '300'], ['data-h', '20']]) late.setAttribute(k, v);
+    root.appendChild(late);
+    await Promise.resolve(); // MutationObserver callbacks run as microtasks
+    vi.advanceTimersByTime(1500); // the rescan is scheduled 300 ms out for added nodes
+    expect(late.hasAttribute('data-mrd-live')).toBe(true);
+    instance.destroy();
+  });
+
+  it('a rescan makes new atoms neighbours at once, before the IntersectionObserver reports them', async () => {
+    restoreBrowser();
+    stubBrowser({ silentObserver: true });
+    const Meridian = await loadMeridian();
+    const root = page(card(20, 300, 'Card'));
+    const instance = Meridian.init({ root, ruler: false })!;
+    // data loads: a paragraph appears 4 px under the card and is rescanned, then frames run
+    const late = document.createElement('p');
+    late.textContent = 'Loaded later';
+    for (const [k, v] of [['data-x', '20'], ['data-y', '504'], ['data-w', '300'], ['data-h', '20']]) late.setAttribute(k, v);
+    root.appendChild(late);
+    instance.refresh();
+    runFrames(1200);
+
+    expect(late.hasAttribute('data-mrd-live')).toBe(true);
+    expect(draws.filter((d) => d.fn === 'stroke')).toEqual([]); // the reticle found no room around the card
+    instance.destroy();
+  });
+
+  it('treats content that is still fading in (not yet registered) as text to keep clear of', async () => {
+    const Meridian = await loadMeridian();
+    // a section at opacity 0 (e.g. Framer Motion whileInView): Meridian skips it until a rescan
+    const root = page(
+      `<p data-y="40">Top</p>${card(20, 900, 'Arriving card')}` +
+      // 2 px under the card: the card's brackets (6 px out) would land on it
+      `<section style="opacity: 0" data-x="20" data-y="1102" data-h="80" data-w="300"><h2>Fading in</h2></section>`,
+    );
+    const instance = Meridian.init({ root, ruler: false, reticle: false })!;
+    runFrames(100);
+    // scroll both into view (card at 300, section at 502); the section fades in before any rescan
+    scrollTo(600);
+    runFrames(400);
+
+    expect(opacitiesOf(root.children[1]).at(-1)).toBeGreaterThan(0.9); // the card arrived
+    expect(drawsInside({ left: 20, top: 502, right: 320, bottom: 582 })).toEqual([]);
     instance.destroy();
   });
 
